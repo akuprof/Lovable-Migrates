@@ -1,10 +1,16 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { BarChart3, LogOut, Plus, Trash2, Pencil, Sparkles } from "lucide-react";
+import {
+  BarChart3, Calendar, Globe, Layers, LogOut, Pencil, Plus,
+  Settings, Sparkles, Trash2, Zap,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -12,6 +18,10 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import AdminMediaFields from "@/components/admin/AdminMediaFields";
 import ArticleMediaUpdater from "@/components/admin/ArticleMediaUpdater";
+import AdminAIAssistant from "@/components/admin/AdminAIAssistant";
+import AdminNewsChatComposer from "@/components/admin/AdminNewsChatComposer";
+import AdminSEOPanel from "@/components/admin/AdminSEOPanel";
+import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 
@@ -41,6 +51,7 @@ interface NewsFormState {
   meta_description: string;
   meta_keywords: string;
   is_published: boolean;
+  scheduled_at: string;
 }
 
 const emptyForm: NewsFormState = {
@@ -55,7 +66,16 @@ const emptyForm: NewsFormState = {
   meta_description: "",
   meta_keywords: "",
   is_published: false,
+  scheduled_at: "",
 };
+
+const buildSlug = (value: string) =>
+  value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
 
 const Admin = () => {
   const { user, loading: authLoading, signOut } = useAuth();
@@ -71,11 +91,17 @@ const Admin = () => {
   const [analytics, setAnalytics] = useState({ totalPosts: 0, publishedPosts: 0, totalViews: 0 });
   const [form, setForm] = useState<NewsFormState>(emptyForm);
   const [structuredInput, setStructuredInput] = useState("");
+  const [activeTab, setActiveTab] = useState("dashboard");
+
   const [socialSettings, setSocialSettings] = useState<SocialPublishSettings | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState("");
   const [secretTokenInput, setSecretTokenInput] = useState("");
   const [socialEnabled, setSocialEnabled] = useState(true);
   const [savingSocialSettings, setSavingSocialSettings] = useState(false);
+
+  const [aiSourceUrl, setAiSourceUrl] = useState("");
+  const [aiSourceText, setAiSourceText] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
 
   const topCategory = useMemo(() => {
     if (!posts.length) return "—";
@@ -89,18 +115,22 @@ const Admin = () => {
   const fetchAdminState = async (currentUserId: string) => {
     setLoadingPosts(true);
 
-    const [{ data: roles, error: roleError }, { data: postData, error: postsError }, { count: totalViews, error: viewsError }, { data: socialData, error: socialError }] =
-      await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", currentUserId).eq("role", "admin").maybeSingle(),
-        supabase.from("news_posts").select("*").order("created_at", { ascending: false }),
-        supabase.from("page_view_events").select("id", { count: "exact", head: true }),
-        supabase
-          .from("social_publish_settings")
-          .select("id, webhook_url, enabled, secret_token")
-          .order("updated_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+    const [
+      { data: roles, error: roleError },
+      { data: postData, error: postsError },
+      { count: totalViews, error: viewsError },
+      { data: socialData, error: socialError },
+    ] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", currentUserId).eq("role", "admin").maybeSingle(),
+      supabase.from("news_posts").select("*").order("created_at", { ascending: false }),
+      supabase.from("page_view_events").select("id", { count: "exact", head: true }),
+      supabase
+        .from("social_publish_settings")
+        .select("id, webhook_url, enabled, secret_token")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
     if (roleError) {
       toast({ title: "அனுமதி சரிபார்ப்பு தோல்வி", description: roleError.message, variant: "destructive" });
@@ -113,10 +143,7 @@ const Admin = () => {
     setIsAdmin(adminStatus);
     setCheckingRole(false);
 
-    if (!adminStatus) {
-      setLoadingPosts(false);
-      return;
-    }
+    if (!adminStatus) { setLoadingPosts(false); return; }
 
     if (postsError) {
       toast({ title: "செய்திகள் ஏற்ற முடியவில்லை", description: postsError.message, variant: "destructive" });
@@ -124,13 +151,11 @@ const Admin = () => {
       const typedPosts = (postData as NewsPost[]) || [];
       setPosts(typedPosts);
       const totalPosts = typedPosts.length;
-      const publishedPosts = typedPosts.filter((item) => item.is_published).length;
+      const publishedPosts = typedPosts.filter((p) => p.is_published).length;
       setAnalytics({ totalPosts, publishedPosts, totalViews: totalViews || 0 });
     }
 
-    if (viewsError) {
-      toast({ title: "Analytics ஏற்ற முடியவில்லை", description: viewsError.message, variant: "destructive" });
-    }
+    if (viewsError) toast({ title: "Analytics ஏற்ற முடியவில்லை", description: viewsError.message, variant: "destructive" });
 
     if (socialError) {
       toast({ title: "Social settings ஏற்ற முடியவில்லை", description: socialError.message, variant: "destructive" });
@@ -147,28 +172,11 @@ const Admin = () => {
 
   useEffect(() => {
     if (authLoading) return;
-
-    if (!user) {
-      setCheckingRole(false);
-      setLoadingPosts(false);
-      return;
-    }
-
+    if (!user) { setCheckingRole(false); setLoadingPosts(false); return; }
     void fetchAdminState(user.id);
   }, [authLoading, user?.id]);
 
-  const buildSlug = (value: string) =>
-    value
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9\s-]/g, "")
-      .replace(/\s+/g, "-")
-      .replace(/-+/g, "-");
-
-  const resetForm = () => {
-    setForm(emptyForm);
-    setEditingId(null);
-  };
+  const resetForm = () => { setForm(emptyForm); setEditingId(null); };
 
   const handleApplyStructuredInput = () => {
     const raw = structuredInput.trim();
@@ -189,69 +197,45 @@ const Admin = () => {
       { key: "meta_keywords", labels: ["Meta Keywords"] },
       { key: "hashtags", labels: ["Hashtags"] },
       { key: "social_handles", labels: ["Social Media Handles Mention"] },
-      { key: "follow_line", labels: ["Follow @TrichyInsight on X (Twitter), Instagram, and Facebook for instant local updates."] },
     ] as const;
 
-    const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-    const markerMatchers = markers.map((marker) => ({
-      key: marker.key,
-      patterns: marker.labels.map((label) => new RegExp(`^\\s*${escapeRegExp(label)}\\s*:?\\s*(.*)$`, "i")),
+    const escapeRegExp = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const markerMatchers = markers.map((m) => ({
+      key: m.key,
+      patterns: m.labels.map((label) => new RegExp(`^\\s*${escapeRegExp(label)}\\s*:?\\s*(.*)$`, "i")),
     }));
 
     const sections: Record<string, string> = {};
     let currentKey: string | null = null;
     let buffer: string[] = [];
 
-    const flush = () => {
-      if (!currentKey) return;
-      sections[currentKey] = buffer.join("\n").trim();
-    };
+    const flush = () => { if (currentKey) sections[currentKey] = buffer.join("\n").trim(); };
 
     lines.forEach((line) => {
       let nextKey: string | null = null;
       let inlineValue = "";
-
       for (const marker of markerMatchers) {
-        const matchedPattern = marker.patterns.find((pattern) => pattern.test(line));
+        const matchedPattern = marker.patterns.find((p) => p.test(line));
         if (!matchedPattern) continue;
-
         const match = line.match(matchedPattern);
         nextKey = marker.key;
         inlineValue = match?.[1]?.trim() || "";
         break;
       }
-
-      if (nextKey) {
-        flush();
-        currentKey = nextKey;
-        buffer = inlineValue ? [inlineValue] : [];
-      } else if (currentKey) {
-        buffer.push(line);
-      }
+      if (nextKey) { flush(); currentKey = nextKey; buffer = inlineValue ? [inlineValue] : []; }
+      else if (currentKey) buffer.push(line);
     });
-
     flush();
-
-    if (!sections.follow_line && sections.social_handles) {
-      const followMatch = sections.social_handles.match(/(Follow\s+@TrichyInsight[\s\S]*)/i);
-      if (followMatch?.[1]) {
-        sections.follow_line = followMatch[1].trim();
-        sections.social_handles = sections.social_handles.replace(followMatch[1], "").trim();
-      }
-    }
 
     const contentExtras = [
       sections.hashtags ? `Hashtags: ${sections.hashtags}` : "",
       sections.social_handles ? `Social Media Handles Mention: ${sections.social_handles}` : "",
-      sections.follow_line || "",
     ].filter(Boolean);
 
     setForm((prev) => {
       const nextTitle = sections.title || prev.title;
       const nextSlug = sections.slug || buildSlug(nextTitle) || prev.slug;
       const nextContent = [sections.content || prev.content, ...contentExtras].filter(Boolean).join("\n\n");
-
       return {
         ...prev,
         title: nextTitle,
@@ -264,113 +248,101 @@ const Admin = () => {
         meta_keywords: sections.meta_keywords || prev.meta_keywords,
       };
     });
-
     toast({ title: "செய்தி வடிவம் apply செய்யப்பட்டது" });
+  };
+
+  const handleAIGenerate = async () => {
+    if (!aiSourceUrl.trim() && !aiSourceText.trim()) {
+      toast({ title: "Input தேவை", description: "URL அல்லது notes கொடுக்கவும்.", variant: "destructive" });
+      return;
+    }
+    setAiGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-news-article", {
+        body: { sourceUrl: aiSourceUrl.trim() || undefined, sourceText: aiSourceText.trim() || undefined },
+      });
+      if (error) throw error;
+      const ai = (data || {}) as {
+        title?: string; slug?: string; category?: string; excerpt?: string; content?: string;
+        meta_title?: string; meta_description?: string; meta_keywords?: string[];
+      };
+      setForm((prev) => ({
+        ...prev,
+        title: ai.title?.trim() || prev.title,
+        slug: ai.slug?.trim() || buildSlug(ai.title || prev.title),
+        category: ai.category?.trim() || prev.category,
+        excerpt: ai.excerpt?.trim() || prev.excerpt,
+        content: ai.content?.trim() || prev.content,
+        meta_title: ai.meta_title?.trim() || prev.meta_title,
+        meta_description: ai.meta_description?.trim() || prev.meta_description,
+        meta_keywords: (ai.meta_keywords || []).join(", ") || prev.meta_keywords,
+      }));
+      toast({ title: "AI content generated!", description: "Editor tab-ல் பார்க்கவும்." });
+      setActiveTab("editor");
+    } catch (err) {
+      toast({ title: "AI generation தோல்வி", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    }
+    setAiGenerating(false);
   };
 
   const handleBulkGenerateImages = async () => {
     if (!user) return;
     setBulkGenerating(true);
-
-    const { data, error } = await supabase.functions.invoke("bulk-generate-news-thumbnails", {
-      body: { limit: 12 },
-    });
-
+    const { data, error } = await supabase.functions.invoke("bulk-generate-news-thumbnails", { body: { limit: 12 } });
     if (error) {
       toast({ title: "Auto image generation தோல்வி", description: error.message, variant: "destructive" });
-      setBulkGenerating(false);
-      return;
+    } else {
+      const result = (data || {}) as { processed?: number; updated?: number; failed?: Array<{ reason?: string }> };
+      toast({
+        title: "Auto image generation முடிந்தது",
+        description: `Processed: ${result.processed || 0}, Updated: ${result.updated || 0}, Failed: ${result.failed?.length || 0}`,
+        variant: result.failed?.length ? "destructive" : "default",
+      });
+      await fetchAdminState(user.id);
     }
-
-    const result = (data || {}) as { processed?: number; updated?: number; failed?: Array<{ reason?: string }> };
-    const failedCount = result.failed?.length || 0;
-
-    toast({
-      title: "Auto image generation முடிந்தது",
-      description: `Processed: ${result.processed || 0}, Updated: ${result.updated || 0}, Failed: ${failedCount}`,
-      variant: failedCount > 0 ? "destructive" : "default",
-    });
-
-    await fetchAdminState(user.id);
     setBulkGenerating(false);
   };
 
   const handleSaveSocialSettings = async (e: FormEvent) => {
     e.preventDefault();
     if (!user) return;
-
-    const webhook = webhookUrlInput.trim() || socialSettings?.webhook_url?.trim() || "";
+    const webhook = webhookUrlInput.trim();
     if (!webhook) {
-      toast({ title: "Webhook URL தேவை", description: "Zapier/Make webhook URL நிரப்பவும்.", variant: "destructive" });
+      toast({ title: "Webhook URL தேவை", variant: "destructive" });
       return;
     }
-
     if (!/^https?:\/\//i.test(webhook)) {
       toast({ title: "Webhook URL தவறானது", description: "https:// URL பயன்படுத்தவும்.", variant: "destructive" });
       return;
     }
-
     setSavingSocialSettings(true);
-
-    const payload = {
-      webhook_url: webhook,
-      enabled: socialEnabled,
-      secret_token: secretTokenInput.trim() || null,
-      created_by: user.id,
-    };
-
+    const payload = { webhook_url: webhook, enabled: socialEnabled, secret_token: secretTokenInput.trim() || null, created_by: user.id };
     const { data, error } = await supabase
       .from("social_publish_settings")
       .upsert(socialSettings ? { ...payload, id: socialSettings.id } : payload)
       .select("id, webhook_url, enabled, secret_token")
       .single();
-
     if (error) {
       toast({ title: "Social settings சேமிக்க முடியவில்லை", description: error.message, variant: "destructive" });
-      setSavingSocialSettings(false);
-      return;
+    } else {
+      const next = data as SocialPublishSettings;
+      setSocialSettings(next);
+      setWebhookUrlInput(next.webhook_url || "");
+      setSecretTokenInput(next.secret_token || "");
+      setSocialEnabled(!!next.enabled);
+      toast({ title: "Social settings saved" });
     }
-
-    const next = data as SocialPublishSettings;
-    setSocialSettings(next);
-    setWebhookUrlInput(next.webhook_url || "");
-    setSecretTokenInput(next.secret_token || "");
-    setSocialEnabled(!!next.enabled);
-    toast({ title: "Social auto post settings saved" });
     setSavingSocialSettings(false);
   };
 
   const handleSocialPushResult = (result: { success: boolean; skipped: boolean; error: string | null }) => {
-    if (result.success) {
-      toast({ title: "சமூக சேனல்களுக்கு அனுப்பப்பட்டது" });
-      return;
-    }
-
-    if (!result.skipped) {
-      toast({
-        title: "செய்தி publish ஆனது; சமூக பகிர்வு தோல்வி",
-        description: result.error || "Webhook error",
-        variant: "destructive",
-      });
-    }
+    if (result.success) { toast({ title: "சமூக சேனல்களுக்கு அனுப்பப்பட்டது" }); return; }
+    if (!result.skipped) toast({ title: "சமூக பகிர்வு தோல்வி", description: result.error || "Webhook error", variant: "destructive" });
   };
 
   const handleGoogleNewsPushResult = (result: { success: boolean; skipped: boolean; error: string | null; sitemapUrl?: string | null }) => {
-    if (result.success) {
-      toast({
-        title: "Google News sitemap update ஆனது",
-        description: result.sitemapUrl ? `Sitemap URL: ${result.sitemapUrl}` : undefined,
-      });
-      return;
-    }
-
-    if (!result.skipped) {
-      toast({
-        title: "செய்தி publish ஆனது; Google News ping தோல்வி",
-        description: result.error || "Google ping error",
-        variant: "destructive",
-      });
-    }
+    if (result.success) { toast({ title: "Google News sitemap update ஆனது" }); return; }
+    if (!result.skipped) toast({ title: "Google News ping தோல்வி", description: result.error || "", variant: "destructive" });
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -378,20 +350,18 @@ const Admin = () => {
     if (!user) return;
 
     if (!form.cover_image_url.trim() && !form.video_url.trim()) {
-      toast({ title: "Media தேவை", description: "ஒவ்வொரு செய்திக்கும் image அல்லது video அவசியம்.", variant: "destructive" });
+      toast({ title: "Media தேவை", description: "Image அல்லது video அவசியம்.", variant: "destructive" });
       return;
     }
 
     const finalSlug = form.slug.trim() || buildSlug(form.title);
     if (!finalSlug) {
-      toast({ title: "Slug தேவை", description: "Title அல்லது slug ஒன்றையாவது நிரப்பவும்.", variant: "destructive" });
+      toast({ title: "Slug தேவை", variant: "destructive" });
       return;
     }
 
-    const keywordArray = form.meta_keywords
-      .split(",")
-      .map((keyword) => keyword.trim())
-      .filter(Boolean);
+    const keywordArray = form.meta_keywords.split(",").map((k) => k.trim()).filter(Boolean);
+    const isScheduled = !form.is_published && form.scheduled_at.trim() !== "";
 
     setSaving(true);
 
@@ -407,23 +377,22 @@ const Admin = () => {
       meta_description: form.meta_description.trim() || null,
       meta_keywords: keywordArray,
       is_published: form.is_published,
-      published_at: form.is_published ? new Date().toISOString() : null,
+      published_at: form.is_published ? new Date().toISOString() : isScheduled ? form.scheduled_at : null,
     };
 
     const query = editingId
       ? supabase.from("news_posts").update(payload as never).eq("id", editingId).select("id, is_published").single()
-      : supabase
-          .from("news_posts")
-          .insert({ ...(payload as Record<string, unknown>), created_by: user.id } as never)
-          .select("id, is_published")
-          .single();
+      : supabase.from("news_posts").insert({ ...(payload as Record<string, unknown>), created_by: user.id } as never).select("id, is_published").single();
 
     const { data: savedPost, error } = await query;
 
     if (error) {
       toast({ title: "சேமிக்க முடியவில்லை", description: error.message, variant: "destructive" });
     } else {
-      toast({ title: editingId ? "செய்தி புதுப்பிக்கப்பட்டது" : "செய்தி உருவாக்கப்பட்டது" });
+      const statusMsg = isScheduled
+        ? `Scheduled for ${new Date(form.scheduled_at).toLocaleString("ta-IN")}`
+        : editingId ? "செய்தி புதுப்பிக்கப்பட்டது" : "செய்தி உருவாக்கப்பட்டது";
+      toast({ title: statusMsg });
 
       if (savedPost?.is_published) {
         const [socialResult, googleNewsResult] = await Promise.all([
@@ -436,6 +405,7 @@ const Admin = () => {
 
       resetForm();
       await fetchAdminState(user.id);
+      setActiveTab("dashboard");
     }
 
     setSaving(false);
@@ -455,19 +425,16 @@ const Admin = () => {
       meta_description: post.meta_description || "",
       meta_keywords: (post.meta_keywords || []).join(", "),
       is_published: post.is_published,
+      scheduled_at: "",
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setActiveTab("editor");
   };
 
   const handleDelete = async (id: string) => {
     if (!user) return;
     const { error } = await supabase.from("news_posts").delete().eq("id", id);
-    if (error) {
-      toast({ title: "நீக்க முடியவில்லை", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: "செய்தி நீக்கப்பட்டது" });
-      await fetchAdminState(user.id);
-    }
+    if (error) toast({ title: "நீக்க முடியவில்லை", description: error.message, variant: "destructive" });
+    else { toast({ title: "செய்தி நீக்கப்பட்டது" }); await fetchAdminState(user.id); }
   };
 
   const handleTogglePublish = async (post: NewsPost) => {
@@ -478,11 +445,9 @@ const Admin = () => {
       .update({ is_published: nextPublished, published_at: nextPublished ? new Date().toISOString() : null })
       .eq("id", post.id);
 
-    if (error) {
-      toast({ title: "நிலை மாற்ற முடியவில்லை", description: error.message, variant: "destructive" });
-    } else {
+    if (error) toast({ title: "நிலை மாற்ற முடியவில்லை", description: error.message, variant: "destructive" });
+    else {
       toast({ title: nextPublished ? "செய்தி வெளியிடப்பட்டது" : "வரைவு நிலைக்கு மாற்றப்பட்டது" });
-
       if (nextPublished) {
         const [socialResult, googleNewsResult] = await Promise.all([
           triggerSocialPublish(post.id, "toggle-publish"),
@@ -491,13 +456,8 @@ const Admin = () => {
         handleSocialPushResult(socialResult);
         handleGoogleNewsPushResult(googleNewsResult);
       }
-
       await fetchAdminState(user.id);
     }
-  };
-
-  const handleLogout = async () => {
-    await signOut();
   };
 
   if (authLoading || checkingRole) {
@@ -508,9 +468,7 @@ const Admin = () => {
     );
   }
 
-  if (!user) {
-    return <Navigate to="/auth" replace />;
-  }
+  if (!user) return <Navigate to="/auth" replace />;
 
   if (!isAdmin) {
     return (
@@ -518,12 +476,10 @@ const Admin = () => {
         <Card className="w-full max-w-lg">
           <CardHeader>
             <CardTitle className="font-heading text-2xl uppercase">Admin அனுமதி இல்லை</CardTitle>
-            <CardDescription>உங்கள் account-க்கு admin role இல்லை; admin dashboard அணுக முடியாது.</CardDescription>
+            <CardDescription>உங்கள் account-க்கு admin role இல்லை.</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground">
-              Cloud Database-ல் user_roles table-இல் உங்கள் user_idக்கு <strong>admin</strong> role சேர்க்க வேண்டும்.
-            </p>
+            <p className="text-sm text-muted-foreground">user_roles table-இல் admin role சேர்க்க வேண்டும்.</p>
           </CardContent>
         </Card>
       </main>
@@ -532,274 +488,480 @@ const Admin = () => {
 
   return (
     <main className="min-h-screen bg-background">
-      <section className="container py-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b bg-card sticky top-0 z-10">
+        <div className="container flex items-center justify-between py-3">
           <div>
-            <h1 className="font-heading text-3xl uppercase">Admin Dashboard</h1>
-            <p className="text-muted-foreground text-sm">செய்திகள் நிர்வகிப்பு மற்றும் analytics பார்வை</p>
+            <h1 className="font-heading text-2xl uppercase leading-tight">CMS Dashboard</h1>
+            <p className="text-muted-foreground text-xs">Trichy Insight — Content Management</p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={resetForm}>
-              <Plus className="h-4 w-4" /> புதிய பதிவு
+            <Button
+              size="sm"
+              onClick={() => { resetForm(); setActiveTab("editor"); }}
+            >
+              <Plus className="h-4 w-4" /> New Article
             </Button>
-            <Button variant="outline" onClick={handleLogout}>
+            <Button size="sm" variant="outline" onClick={() => void signOut()}>
               <LogOut className="h-4 w-4" /> வெளியேறு
             </Button>
           </div>
         </div>
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>மொத்த செய்திகள்</CardDescription>
-              <CardTitle className="text-3xl">{analytics.totalPosts}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>வெளியிடப்பட்டவை</CardDescription>
-              <CardTitle className="text-3xl">{analytics.publishedPosts}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>மொத்த பக்க பார்வைகள்</CardDescription>
-              <CardTitle className="text-3xl">{analytics.totalViews}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Top Category</CardDescription>
-              <CardTitle className="text-xl">{topCategory}</CardTitle>
-            </CardHeader>
-          </Card>
-        </div>
+      <div className="container py-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="mb-6 w-full justify-start gap-1 h-auto flex-wrap">
+            <TabsTrigger value="dashboard" className="gap-1.5">
+              <BarChart3 className="h-4 w-4" /> Dashboard
+            </TabsTrigger>
+            <TabsTrigger value="editor" className="gap-1.5">
+              <Pencil className="h-4 w-4" />
+              {editingId ? "Edit Article" : "New Article"}
+            </TabsTrigger>
+            <TabsTrigger value="ai-workshop" className="gap-1.5">
+              <Sparkles className="h-4 w-4" /> AI Workshop
+            </TabsTrigger>
+            <TabsTrigger value="channels" className="gap-1.5">
+              <Globe className="h-4 w-4" /> Channels
+            </TabsTrigger>
+            <TabsTrigger value="settings" className="gap-1.5">
+              <Settings className="h-4 w-4" /> Settings
+            </TabsTrigger>
+          </TabsList>
 
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-heading text-xl uppercase">Social Auto Post Settings</CardTitle>
-            <CardDescription>Publish ஆனதும் Zapier/Make webhook-க்கு அனுப்பப்படும்.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSaveSocialSettings} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="social-webhook-url">Webhook URL</Label>
-                <Input
-                  id="social-webhook-url"
-                  placeholder="https://hooks.zapier.com/..."
-                  value={webhookUrlInput}
-                  onChange={(e) => setWebhookUrlInput(e.target.value)}
-                  disabled={savingSocialSettings}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="social-secret-token">Secret Token (Optional)</Label>
-                <Input
-                  id="social-secret-token"
-                  placeholder="Optional security token"
-                  value={secretTokenInput}
-                  onChange={(e) => setSecretTokenInput(e.target.value)}
-                  disabled={savingSocialSettings}
-                />
-              </div>
-
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={socialEnabled}
-                  onChange={(e) => setSocialEnabled(e.target.checked)}
-                  className="h-4 w-4 rounded border-input"
-                  disabled={savingSocialSettings}
-                />
-                சமூக auto post இயக்கவும்
-              </label>
-
-              <Button type="submit" disabled={savingSocialSettings}>
-                {savingSocialSettings ? "Saving..." : "Save Social Settings"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-heading text-xl uppercase">{editingId ? "செய்தி திருத்து" : "புதிய செய்தி உருவாக்கு"}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="structured-input">ஒற்றை வடிவில் முழு செய்தி (Paste)</Label>
-                <Textarea
-                  id="structured-input"
-                  rows={10}
-                  value={structuredInput}
-                  onChange={(e) => setStructuredInput(e.target.value)}
-                  placeholder={`தலைப்பு (Title):
-Slug:
-Category:
-சுருக்கம் (Summary):
-உள்ளடக்கம் (Content):
-Meta Title:
-Meta Description:
-Meta Keywords:
-Hashtags:
-Social Media Handles Mention:
-Follow @TrichyInsight on X (Twitter), Instagram, and Facebook for instant local updates.`}
-                />
-                <Button type="button" variant="secondary" onClick={handleApplyStructuredInput}>
-                  இந்த input-ஐ form-ல் நிரப்பு
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="title">தலைப்பு</Label>
-                  <Input id="title" value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="slug">Slug</Label>
-                  <Input id="slug" value={form.slug} onChange={(e) => setForm((p) => ({ ...p, slug: e.target.value }))} placeholder="auto-from-title" />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="category">Category</Label>
-                <Input id="category" value={form.category} onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))} required />
-              </div>
-
-              <AdminMediaFields
-                userId={user.id}
-                imageUrl={form.cover_image_url}
-                videoUrl={form.video_url}
-                aiContext={{ title: form.title, category: form.category, excerpt: form.excerpt }}
-                onImageUrlChange={(value) => setForm((p) => ({ ...p, cover_image_url: value }))}
-                onVideoUrlChange={(value) => setForm((p) => ({ ...p, video_url: value }))}
-              />
-
-              <div className="space-y-2">
-                <Label htmlFor="excerpt">சுருக்கம்</Label>
-                <Textarea id="excerpt" rows={2} value={form.excerpt} onChange={(e) => setForm((p) => ({ ...p, excerpt: e.target.value }))} />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="content">உள்ளடக்கம்</Label>
-                <Textarea id="content" rows={8} value={form.content} onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))} required />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="meta-title">Meta Title</Label>
-                <Input
-                  id="meta-title"
-                  value={form.meta_title}
-                  onChange={(e) => setForm((p) => ({ ...p, meta_title: e.target.value }))}
-                  placeholder="SEO title (recommended < 60 chars)"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="meta-description">Meta Description</Label>
-                <Textarea
-                  id="meta-description"
-                  rows={3}
-                  value={form.meta_description}
-                  onChange={(e) => setForm((p) => ({ ...p, meta_description: e.target.value }))}
-                  placeholder="SEO description (recommended < 160 chars)"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="meta-keywords">Meta Keywords</Label>
-                <Input
-                  id="meta-keywords"
-                  value={form.meta_keywords}
-                  onChange={(e) => setForm((p) => ({ ...p, meta_keywords: e.target.value }))}
-                  placeholder="trichy, local news, civic issues"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={form.is_published}
-                  onChange={(e) => setForm((p) => ({ ...p, is_published: e.target.checked }))}
-                  className="h-4 w-4 rounded border-input"
-                />
-                உடனே வெளியிடு
-              </label>
-
-              <div className="flex gap-2">
-                <Button type="submit" disabled={saving}>
-                  {saving ? "சேமிக்கப்படுகிறது..." : editingId ? "புதுப்பிக்க" : "செய்தி சேமிக்க"}
-                </Button>
-                {editingId && (
-                  <Button type="button" variant="secondary" onClick={resetForm}>
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-heading text-xl uppercase flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-primary" /> செய்தி பட்டியல்
-            </CardTitle>
-            <CardDescription>{loadingPosts ? "ஏற்றப்படுகிறது..." : `${posts.length} பதிவுகள்`}</CardDescription>
-            <div>
-              <Button type="button" variant="secondary" onClick={handleBulkGenerateImages} disabled={bulkGenerating || loadingPosts}>
-                <Sparkles className="h-4 w-4" /> {bulkGenerating ? "Auto generating..." : "Auto Generate Missing Images"}
-              </Button>
+          {/* ─── DASHBOARD ──────────────────────────────── */}
+          <TabsContent value="dashboard" className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>மொத்த செய்திகள்</CardDescription>
+                  <CardTitle className="text-3xl">{analytics.totalPosts}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>வெளியிடப்பட்டவை</CardDescription>
+                  <CardTitle className="text-3xl">{analytics.publishedPosts}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>வரைவுகள்</CardDescription>
+                  <CardTitle className="text-3xl">{analytics.totalPosts - analytics.publishedPosts}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>மொத்த பக்க பார்வைகள்</CardDescription>
+                  <CardTitle className="text-3xl">{analytics.totalViews}</CardTitle>
+                </CardHeader>
+              </Card>
             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {posts.map((post) => {
-                const hasPlaceholder = (post.cover_image_url || "").includes("/placeholder.svg");
 
-                return (
-                  <div key={post.id} className="border border-border rounded-md p-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                    <div className="space-y-1">
-                      <h3 className="font-heading text-lg uppercase">{post.title}</h3>
-                      <p className="text-xs text-muted-foreground">{post.category} • {post.slug}</p>
-                      <p className="text-xs text-muted-foreground">{post.video_url ? "Video" : "Image"} media attached</p>
-                      {hasPlaceholder && <p className="text-xs text-primary">⚠ Placeholder image உள்ளது — production media upload செய்யவும்.</p>}
-                      <p className="text-xs text-muted-foreground">SEO: {(post.meta_title || "N/A").slice(0, 60)}</p>
-                      <p className="text-sm text-muted-foreground line-clamp-2">{post.excerpt || "சுருக்கம் இல்லை"}</p>
-
-                      <ArticleMediaUpdater
-                        postId={post.id}
-                        userId={user.id}
-                        currentImageUrl={post.cover_image_url}
-                        currentVideoUrl={post.video_url}
-                        onUpdated={async () => {
-                          await fetchAdminState(user.id);
-                        }}
-                      />
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant={post.is_published ? "secondary" : "default"} onClick={() => handleTogglePublish(post)}>
-                        {post.is_published ? "வரைவு" : "வெளியிடு"}
-                      </Button>
-                      <Button type="button" variant="outline" onClick={() => handleEdit(post)}>
-                        <Pencil className="h-4 w-4" /> திருத்து
-                      </Button>
-                      <Button type="button" variant="destructive" onClick={() => handleDelete(post.id)}>
-                        <Trash2 className="h-4 w-4" /> நீக்கு
-                      </Button>
-                    </div>
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <CardTitle className="font-heading text-lg uppercase">All Articles</CardTitle>
+                    <CardDescription>Top Category: {topCategory}</CardDescription>
                   </div>
-                );
-              })}
-              {!loadingPosts && posts.length === 0 && <p className="text-sm text-muted-foreground">பதிவுகள் இல்லை.</p>}
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={handleBulkGenerateImages} disabled={bulkGenerating}>
+                      <Zap className="h-4 w-4" />
+                      {bulkGenerating ? "Generating..." : "Bulk AI Images"}
+                    </Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {loadingPosts ? (
+                  <p className="text-muted-foreground text-sm">ஏற்றப்படுகிறது...</p>
+                ) : posts.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">எந்த செய்தியும் இல்லை.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {posts.map((post) => {
+                      const isScheduled = !post.is_published && post.published_at && new Date(post.published_at) > new Date();
+                      return (
+                        <div
+                          key={post.id}
+                          className="flex flex-wrap items-center gap-3 py-3 border-b border-border last:border-0"
+                        >
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-sm truncate">{post.title}</p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <Badge variant="outline" className="text-xs">{post.category}</Badge>
+                              {post.is_published ? (
+                                <Badge className="text-xs bg-green-100 text-green-700">Published</Badge>
+                              ) : isScheduled ? (
+                                <Badge className="text-xs bg-yellow-100 text-yellow-700">
+                                  <Calendar className="h-3 w-3 mr-1" />
+                                  Scheduled
+                                </Badge>
+                              ) : (
+                                <Badge variant="secondary" className="text-xs">Draft</Badge>
+                              )}
+                              <span className="text-xs text-muted-foreground">
+                                {new Date(post.created_at).toLocaleDateString("ta-IN")}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <ArticleMediaUpdater postId={post.id} userId={user.id} onUpdated={() => fetchAdminState(user.id)} />
+                            <Switch
+                              checked={post.is_published}
+                              onCheckedChange={() => void handleTogglePublish(post)}
+                              title={post.is_published ? "Unpublish" : "Publish"}
+                            />
+                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleEdit(post)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => { if (confirm("இந்த செய்தியை நீக்கவா?")) void handleDelete(post.id); }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ─── EDITOR ──────────────────────────────────── */}
+          <TabsContent value="editor">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2">
+                <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="font-heading text-lg uppercase">
+                        {editingId ? "Edit Article" : "Create Article"}
+                      </CardTitle>
+                      <CardDescription>Quick fill via structured input or AI Workshop</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="structured-input">Paste Structured Content</Label>
+                        <Textarea
+                          id="structured-input"
+                          rows={4}
+                          placeholder={`Title: ...\nCategory: ...\nSummary: ...\nContent: ...`}
+                          value={structuredInput}
+                          onChange={(e) => setStructuredInput(e.target.value)}
+                        />
+                        <Button type="button" size="sm" variant="secondary" onClick={handleApplyStructuredInput}>
+                          <Layers className="h-4 w-4" /> Apply Structured Input
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="font-heading text-lg uppercase">Article Details</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="title">Title *</Label>
+                        <Input
+                          id="title"
+                          required
+                          value={form.title}
+                          onChange={(e) => setForm((p) => ({ ...p, title: e.target.value, slug: buildSlug(e.target.value) }))}
+                          placeholder="செய்தி தலைப்பு"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="slug">Slug</Label>
+                          <Input
+                            id="slug"
+                            value={form.slug}
+                            onChange={(e) => setForm((p) => ({ ...p, slug: e.target.value }))}
+                            placeholder="news-slug-here"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="category">Category *</Label>
+                          <Input
+                            id="category"
+                            required
+                            value={form.category}
+                            onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+                            placeholder="அரசியல், வணிகம்..."
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="excerpt">Excerpt</Label>
+                        <Textarea
+                          id="excerpt"
+                          rows={2}
+                          value={form.excerpt}
+                          onChange={(e) => setForm((p) => ({ ...p, excerpt: e.target.value }))}
+                          placeholder="சுருக்கமான விளக்கம்..."
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="content">Content *</Label>
+                        <Textarea
+                          id="content"
+                          rows={12}
+                          required
+                          value={form.content}
+                          onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))}
+                          placeholder="முழு செய்தி உள்ளடக்கம்..."
+                          className="font-mono text-sm"
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="font-heading text-lg uppercase">SEO Meta</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="meta_title">Meta Title</Label>
+                        <Input
+                          id="meta_title"
+                          value={form.meta_title}
+                          onChange={(e) => setForm((p) => ({ ...p, meta_title: e.target.value }))}
+                          placeholder="SEO title (50-60 chars)"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="meta_description">Meta Description</Label>
+                        <Textarea
+                          id="meta_description"
+                          rows={3}
+                          value={form.meta_description}
+                          onChange={(e) => setForm((p) => ({ ...p, meta_description: e.target.value }))}
+                          placeholder="SEO description (120-160 chars)"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="meta_keywords">Keywords (comma-separated)</Label>
+                        <Input
+                          id="meta_keywords"
+                          value={form.meta_keywords}
+                          onChange={(e) => setForm((p) => ({ ...p, meta_keywords: e.target.value }))}
+                          placeholder="trichy, news, local..."
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="font-heading text-lg uppercase">Media</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <AdminMediaFields
+                        userId={user.id}
+                        imageUrl={form.cover_image_url}
+                        videoUrl={form.video_url}
+                        aiContext={{ title: form.title, category: form.category, excerpt: form.excerpt }}
+                        onImageUrlChange={(url: string) => setForm((p) => ({ ...p, cover_image_url: url }))}
+                        onVideoUrlChange={(url: string) => setForm((p) => ({ ...p, video_url: url }))}
+                      />
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="font-heading text-lg uppercase flex items-center gap-2">
+                        <Calendar className="h-5 w-5" /> Publishing
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <Label>Publish Now</Label>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {form.is_published ? "Article will go live immediately." : "Save as draft."}
+                          </p>
+                        </div>
+                        <Switch
+                          checked={form.is_published}
+                          onCheckedChange={(checked) => setForm((p) => ({ ...p, is_published: checked, scheduled_at: checked ? "" : p.scheduled_at }))}
+                        />
+                      </div>
+
+                      {!form.is_published && (
+                        <div className="space-y-2">
+                          <Label htmlFor="scheduled_at">Schedule for Later (Optional)</Label>
+                          <Input
+                            id="scheduled_at"
+                            type="datetime-local"
+                            value={form.scheduled_at}
+                            min={new Date().toISOString().slice(0, 16)}
+                            onChange={(e) => setForm((p) => ({ ...p, scheduled_at: e.target.value }))}
+                          />
+                          {form.scheduled_at && (
+                            <p className="text-xs text-yellow-600">
+                              Scheduled: {new Date(form.scheduled_at).toLocaleString("ta-IN")}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex gap-3 pt-2">
+                        <Button type="submit" disabled={saving} className="flex-1">
+                          {saving ? "சேமிக்கப்படுகிறது..." : form.is_published ? "Publish Article" : form.scheduled_at ? "Schedule Article" : "Save Draft"}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={resetForm}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </form>
+              </div>
+
+              <div className="space-y-4">
+                <AdminSEOPanel form={form} />
+              </div>
             </div>
-          </CardContent>
-        </Card>
-      </section>
+          </TabsContent>
+
+          {/* ─── AI WORKSHOP ─────────────────────────────── */}
+          <TabsContent value="ai-workshop" className="space-y-6">
+            <div>
+              <h2 className="font-heading text-xl uppercase">AI Content Workshop</h2>
+              <p className="text-muted-foreground text-sm mt-1">
+                AI-powered tools to generate, enhance, and auto-publish Tamil news content.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <AdminAIAssistant
+                  sourceUrl={aiSourceUrl}
+                  sourceText={aiSourceText}
+                  generating={aiGenerating}
+                  onSourceUrlChange={setAiSourceUrl}
+                  onSourceTextChange={setAiSourceText}
+                  onGenerate={() => void handleAIGenerate()}
+                />
+                <Card className="border-dashed">
+                  <CardContent className="pt-4">
+                    <p className="text-xs text-muted-foreground">
+                      <strong>Workflow:</strong> AI generates article → fills Editor tab → you review & publish.
+                      Click "AI Generate" above, then go to the <strong>Editor</strong> tab to review, add media, and publish.
+                    </p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <AdminNewsChatComposer
+                userId={user.id}
+                onPostCreated={() => fetchAdminState(user.id)}
+              />
+            </div>
+          </TabsContent>
+
+          {/* ─── CHANNELS ────────────────────────────────── */}
+          <TabsContent value="channels">
+            <AdminChannelConfig />
+          </TabsContent>
+
+          {/* ─── SETTINGS ────────────────────────────────── */}
+          <TabsContent value="settings" className="space-y-6">
+            <div>
+              <h2 className="font-heading text-xl uppercase">Settings</h2>
+              <p className="text-muted-foreground text-sm mt-1">Social auto-post webhook and publishing configuration.</p>
+            </div>
+
+            <Card className="max-w-xl">
+              <CardHeader>
+                <CardTitle className="font-heading text-lg uppercase">Social Auto Post Webhook</CardTitle>
+                <CardDescription>Publish ஆனதும் Zapier/Make webhook-க்கு அனுப்பப்படும்.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={(e) => void handleSaveSocialSettings(e)} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="social-webhook-url">Webhook URL</Label>
+                    <Input
+                      id="social-webhook-url"
+                      placeholder="https://hooks.zapier.com/..."
+                      value={webhookUrlInput}
+                      onChange={(e) => setWebhookUrlInput(e.target.value)}
+                      disabled={savingSocialSettings}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="social-secret-token">Secret Token (Optional)</Label>
+                    <Input
+                      id="social-secret-token"
+                      type="password"
+                      placeholder="Optional security token"
+                      value={secretTokenInput}
+                      onChange={(e) => setSecretTokenInput(e.target.value)}
+                      disabled={savingSocialSettings}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      id="social-enabled"
+                      checked={socialEnabled}
+                      onCheckedChange={setSocialEnabled}
+                      disabled={savingSocialSettings}
+                    />
+                    <Label htmlFor="social-enabled">
+                      {socialEnabled ? "Social auto-post enabled" : "Social auto-post disabled"}
+                    </Label>
+                  </div>
+
+                  <Button type="submit" disabled={savingSocialSettings}>
+                    {savingSocialSettings ? "சேமிக்கப்படுகிறது..." : "Save Settings"}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card className="max-w-xl">
+              <CardHeader>
+                <CardTitle className="font-heading text-lg uppercase">Headless CMS API</CardTitle>
+                <CardDescription>Access your content programmatically from any app or platform.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div className="space-y-2">
+                  {[
+                    { method: "GET", path: "/api/posts", desc: "List published articles (supports ?page, ?limit, ?category)" },
+                    { method: "GET", path: "/api/posts/:slug", desc: "Get single article by slug" },
+                    { method: "GET", path: "/api/categories", desc: "List all categories with article counts" },
+                  ].map((ep) => (
+                    <div key={ep.path} className="flex items-start gap-3 bg-muted rounded-lg p-3">
+                      <Badge className="shrink-0 bg-green-600 text-white text-xs">{ep.method}</Badge>
+                      <div>
+                        <code className="text-xs font-mono">{ep.path}</code>
+                        <p className="text-xs text-muted-foreground mt-0.5">{ep.desc}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  These API endpoints are read-only and serve published content only. Use for mobile apps, RSS readers, or third-party integrations.
+                </p>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
     </main>
   );
 };
