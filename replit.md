@@ -21,7 +21,8 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 ```text
 artifacts-monorepo/
 ├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
+│   ├── api-server/         # Express API server
+│   └── trichy-insight/     # Trichy Insight Tamil news portal (migrated from Lovable)
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
@@ -49,6 +50,15 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 - `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
 
 ## Packages
+
+### `artifacts/trichy-insight` (`@workspace/trichy-insight`)
+
+**Trichy Insight** — Tamil-language hyper-local news portal migrated from Lovable.
+- React + Vite + Tailwind CSS v4 + shadcn/ui
+- Backend: Supabase (external) — `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` env vars
+- Routes: `/` (home), `/news/:slug` (article), `/admin` (CMS), `/auth`, `/forgot-password`, `/reset-password`
+- Source was cloned from https://github.com/akuprof/trichyin.git
+- All data and media remain in original Supabase project (no migration needed)
 
 ### `artifacts/api-server` (`@workspace/api-server`)
 
