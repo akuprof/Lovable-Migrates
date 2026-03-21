@@ -94,7 +94,7 @@ const Admin = () => {
         supabase.from("user_roles").select("role").eq("user_id", currentUserId).eq("role", "admin").maybeSingle(),
         supabase.from("news_posts").select("*").order("created_at", { ascending: false }),
         supabase.from("page_view_events").select("id", { count: "exact", head: true }),
-        (supabase as any)
+        supabase
           .from("social_publish_settings")
           .select("id, webhook_url, enabled, secret_token")
           .order("updated_at", { ascending: false })
@@ -319,13 +319,11 @@ const Admin = () => {
       created_by: user.id,
     };
 
-    const query = (supabase as any)
+    const { data, error } = await supabase
       .from("social_publish_settings")
       .upsert(socialSettings ? { ...payload, id: socialSettings.id } : payload)
       .select("id, webhook_url, enabled, secret_token")
       .single();
-
-    const { data, error } = await query;
 
     if (error) {
       toast({ title: "Social settings சேமிக்க முடியவில்லை", description: error.message, variant: "destructive" });
