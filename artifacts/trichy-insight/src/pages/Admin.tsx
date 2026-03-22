@@ -4,6 +4,7 @@ import {
   BarChart3, Calendar, Globe, Layers, LogOut, Pencil, Plus,
   Settings, Sparkles, Trash2, Zap,
 } from "lucide-react";
+import AdminZapierPanel from "@/components/admin/AdminZapierPanel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +25,7 @@ import AdminSEOPanel from "@/components/admin/AdminSEOPanel";
 import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
+import { triggerZapierForEvent } from "@/lib/zapier-publish";
 
 type NewsPost = Tables<"news_posts"> & {
   video_url?: string | null;
@@ -398,9 +400,14 @@ const Admin = () => {
         const [socialResult, googleNewsResult] = await Promise.all([
           triggerSocialPublish(savedPost.id, "manual-form"),
           triggerGoogleNewsPublish(savedPost.id, "manual-form"),
+          triggerZapierForEvent("article.published", savedPost.id),
         ]);
         handleSocialPushResult(socialResult);
         handleGoogleNewsPushResult(googleNewsResult);
+      } else if (isScheduled && savedPost?.id) {
+        void triggerZapierForEvent("article.scheduled", savedPost.id);
+      } else if (savedPost?.id) {
+        void triggerZapierForEvent("article.draft_saved", savedPost.id);
       }
 
       resetForm();
@@ -452,6 +459,7 @@ const Admin = () => {
         const [socialResult, googleNewsResult] = await Promise.all([
           triggerSocialPublish(post.id, "toggle-publish"),
           triggerGoogleNewsPublish(post.id, "toggle-publish"),
+          triggerZapierForEvent("article.published", post.id),
         ]);
         handleSocialPushResult(socialResult);
         handleGoogleNewsPushResult(googleNewsResult);
@@ -523,6 +531,9 @@ const Admin = () => {
             </TabsTrigger>
             <TabsTrigger value="channels" className="gap-1.5">
               <Globe className="h-4 w-4" /> Channels
+            </TabsTrigger>
+            <TabsTrigger value="zapier" className="gap-1.5">
+              <Zap className="h-4 w-4" /> Zapier
             </TabsTrigger>
             <TabsTrigger value="settings" className="gap-1.5">
               <Settings className="h-4 w-4" /> Settings
@@ -875,6 +886,11 @@ const Admin = () => {
           {/* ─── CHANNELS ────────────────────────────────── */}
           <TabsContent value="channels">
             <AdminChannelConfig />
+          </TabsContent>
+
+          {/* ─── ZAPIER ──────────────────────────────────── */}
+          <TabsContent value="zapier">
+            <AdminZapierPanel />
           </TabsContent>
 
           {/* ─── SETTINGS ────────────────────────────────── */}
