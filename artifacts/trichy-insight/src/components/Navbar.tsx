@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import logo from "@/assets/logo.png";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
 
 const navLinks = [
   { label: "செய்திகள்", href: "#latest" },
@@ -14,7 +15,7 @@ const navLinks = [
   { label: "விளம்பரம்", href: "#advertise" },
 ];
 
-const TICKER_ITEMS = [
+const FALLBACK_TICKER = [
   "திருச்சி மாநகராட்சி சாலை பணிகள் தொடக்கம்",
   "புதிய பேருந்து நிலையம் திறப்பு விழா",
   "தண்ணீர் பிரச்சனை: மக்கள் போராட்டம்",
@@ -24,6 +25,7 @@ const TICKER_ITEMS = [
 const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [tickerItems, setTickerItems] = useState<string[]>(FALLBACK_TICKER);
   const { user, signOut } = useAuth();
   const { toast } = useToast();
   const location = useLocation();
@@ -32,6 +34,21 @@ const Navbar = () => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    supabase
+      .from("news_posts")
+      .select("title")
+      .eq("is_published", true)
+      .order("published_at", { ascending: false })
+      .limit(8)
+      .then(({ data }) => {
+        if (data && data.length > 0) {
+          const headlines = data.map((p) => p.title);
+          setTickerItems([...FALLBACK_TICKER.slice(0, 2), ...headlines]);
+        }
+      });
   }, []);
 
   useEffect(() => {
@@ -52,19 +69,32 @@ const Navbar = () => {
   return (
     <header className="sticky top-0 z-50">
       {/* Breaking news ticker */}
-      <div className="bg-primary text-primary-foreground overflow-hidden">
-        <div className="flex items-center">
-          <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 shrink-0">
-            <Zap className="h-3 w-3 fill-current" />
+      <div className="bg-primary text-primary-foreground">
+        <div className="flex items-center h-8">
+          {/* Label */}
+          <div className="flex items-center gap-1.5 bg-black/30 px-3 h-full shrink-0 border-r border-white/20">
+            <Zap className="h-3 w-3 fill-current animate-pulse" />
             <span className="font-heading text-[11px] font-bold uppercase tracking-widest hidden sm:inline">
               அவசர
             </span>
           </div>
-          <div className="overflow-hidden py-1.5 px-3">
-            <div className="news-ticker inline-block whitespace-nowrap text-xs sm:text-sm">
-              {TICKER_ITEMS.join(" \u00a0|\u00a0 ")}
-              &nbsp;&nbsp;&nbsp;
-              {TICKER_ITEMS.join(" \u00a0|\u00a0 ")}
+
+          {/* Scrolling track */}
+          <div className="news-ticker-wrap">
+            <div className="news-ticker-track text-xs sm:text-[13px] py-0">
+              {/* Duplicate text so scroll loops seamlessly */}
+              {tickerItems.map((item, i) => (
+                <span key={`a-${i}`} className="px-6">
+                  <span className="text-yellow-300 mr-2 text-[10px]">◆</span>
+                  {item}
+                </span>
+              ))}
+              {tickerItems.map((item, i) => (
+                <span key={`b-${i}`} className="px-6">
+                  <span className="text-yellow-300 mr-2 text-[10px]">◆</span>
+                  {item}
+                </span>
+              ))}
             </div>
           </div>
         </div>
