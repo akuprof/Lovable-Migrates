@@ -174,7 +174,7 @@ const NewsArticle = () => {
       });
     });
 
-    if (document.getElementById("swg-basic-script")) return;
+    if (!import.meta.env.PROD || document.getElementById("swg-basic-script")) return;
     const script = document.createElement("script");
     script.id = "swg-basic-script";
     script.async = true;
