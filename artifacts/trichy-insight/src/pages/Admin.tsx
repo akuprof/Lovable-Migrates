@@ -26,7 +26,7 @@ import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
-import { loadDirectChannels, publishToDirectChannels, saveDirectChannels } from "@/lib/channel-publish";
+import { loadDirectChannels, publishToDirectChannels, saveDirectChannelsToDB } from "@/lib/channel-publish";
 
 type NewsPost = Tables<"news_posts"> & {
   video_url?: string | null;
@@ -210,7 +210,7 @@ const Admin = () => {
         channels.instagram.enabled = true;
         channels.instagram.accessToken = data.access_token;
         if (data.ig_user_id) channels.instagram.igUserId = data.ig_user_id;
-        saveDirectChannels(channels);
+        void saveDirectChannelsToDB(channels);
 
         const expiryDays = data.expires_in ? Math.round(data.expires_in / 86400) : 60;
         toast({

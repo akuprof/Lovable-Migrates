@@ -109,6 +109,24 @@ export type Database = {
           },
         ]
       }
+      channel_settings: {
+        Row: {
+          id: number
+          settings: Json
+          updated_at: string
+        }
+        Insert: {
+          id?: number
+          settings?: Json
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          settings?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
       social_publish_settings: {
         Row: {
           created_at: string

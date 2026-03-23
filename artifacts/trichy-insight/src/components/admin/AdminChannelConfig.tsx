@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle, CheckCircle2, ChevronDown, ChevronUp,
   Copy, ExternalLink, Facebook, Globe, Instagram, Loader2,
@@ -14,7 +14,8 @@ import { useToast } from "@/hooks/use-toast";
 import {
   defaultDirectChannels,
   loadDirectChannels,
-  saveDirectChannels,
+  loadDirectChannelsDB,
+  saveDirectChannelsToDB,
   testChannel,
   type DirectChannelSettings,
 } from "@/lib/channel-publish";
@@ -109,11 +110,20 @@ const WA_PROVIDERS = [
 export default function AdminChannelConfig() {
   const { toast } = useToast();
   const [channels, setChannels] = useState<DirectChannelSettings>(() => loadDirectChannels());
+  const [dbLoading, setDbLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [fbStatus, setFbStatus] = useState<TestStatus>("idle");
   const [igStatus, setIgStatus] = useState<TestStatus>("idle");
   const [waStatus, setWaStatus] = useState<TestStatus>("idle");
   const [waProviderOpen, setWaProviderOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadDirectChannelsDB().then((settings) => {
+      setChannels(settings);
+      setDbLoading(false);
+    }).catch(() => setDbLoading(false));
+  }, []);
 
   const WEBHOOK_CALLBACK_URL = "https://trichyinsight.online/api/instagram/webhook";
   const WEBHOOK_VERIFY_TOKEN = "trichy_insight_ig_webhook_2026";
@@ -130,14 +140,17 @@ export default function AdminChannelConfig() {
   const selectedWAProvider = WA_PROVIDERS.find((p) => p.value === channels.whatsapp.provider) ?? WA_PROVIDERS[0];
 
   const handleSave = () => {
-    saveDirectChannels(channels);
-    toast({ title: "Channel settings saved" });
+    setSaving(true);
+    saveDirectChannelsToDB(channels)
+      .then(() => toast({ title: "Settings saved — synced across all devices" }))
+      .catch(() => toast({ title: "Saved locally (DB sync failed)", variant: "destructive" }))
+      .finally(() => setSaving(false));
   };
 
   const handleReset = () => {
     const fresh = defaultDirectChannels();
     setChannels(fresh);
-    saveDirectChannels(fresh);
+    void saveDirectChannelsToDB(fresh);
     toast({ title: "Channel settings reset" });
   };
 
@@ -172,12 +185,18 @@ export default function AdminChannelConfig() {
         <div>
           <h2 className="font-heading text-xl uppercase">Direct Social Publishing</h2>
           <p className="text-muted-foreground text-sm mt-1">
-            {enabledCount} channel{enabledCount !== 1 ? "s" : ""} active — auto-posts when you publish an article.
+            {dbLoading
+              ? <span className="flex items-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" /> Loading settings from database...</span>
+              : <>{enabledCount} channel{enabledCount !== 1 ? "s" : ""} active — settings synced across all devices.</>
+            }
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleReset}>Reset</Button>
-          <Button size="sm" onClick={handleSave}><Save className="h-4 w-4" /> Save Settings</Button>
+          <Button variant="outline" size="sm" onClick={handleReset} disabled={dbLoading}>Reset</Button>
+          <Button size="sm" onClick={handleSave} disabled={dbLoading || saving}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving ? "Saving..." : "Save Settings"}
+          </Button>
         </div>
       </div>
 

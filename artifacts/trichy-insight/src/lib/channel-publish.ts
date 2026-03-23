@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
 const STORAGE_KEY = "trichy_direct_channels";
 const API_BASE = "/api";
@@ -47,16 +48,18 @@ export const defaultDirectChannels = (): DirectChannelSettings => ({
   },
 });
 
+const mergeWithDefaults = (raw: Partial<DirectChannelSettings>): DirectChannelSettings => ({
+  facebook: { ...defaultDirectChannels().facebook, ...raw.facebook },
+  instagram: { ...defaultDirectChannels().instagram, ...raw.instagram },
+  whatsapp: { ...defaultDirectChannels().whatsapp, ...raw.whatsapp },
+});
+
+// ── Sync localStorage helpers (used as cache) ────────────────────
 export const loadDirectChannels = (): DirectChannelSettings => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultDirectChannels();
-    const parsed = JSON.parse(raw) as Partial<DirectChannelSettings>;
-    return {
-      facebook: { ...defaultDirectChannels().facebook, ...parsed.facebook },
-      instagram: { ...defaultDirectChannels().instagram, ...parsed.instagram },
-      whatsapp: { ...defaultDirectChannels().whatsapp, ...parsed.whatsapp },
-    };
+    return mergeWithDefaults(JSON.parse(raw) as Partial<DirectChannelSettings>);
   } catch {
     return defaultDirectChannels();
   }
@@ -66,6 +69,43 @@ export const saveDirectChannels = (settings: DirectChannelSettings): void => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
 };
 
+// ── Supabase DB helpers (cross-device persistence) ───────────────
+export const loadDirectChannelsDB = async (): Promise<DirectChannelSettings> => {
+  try {
+    const { data, error } = await supabase
+      .from("channel_settings")
+      .select("settings")
+      .eq("id", 1)
+      .single();
+
+    if (error || !data?.settings) {
+      return loadDirectChannels(); // fall back to localStorage
+    }
+
+    const parsed = data.settings as Partial<DirectChannelSettings>;
+    const merged = mergeWithDefaults(parsed);
+    saveDirectChannels(merged); // update local cache
+    return merged;
+  } catch {
+    return loadDirectChannels();
+  }
+};
+
+export const saveDirectChannelsToDB = async (settings: DirectChannelSettings): Promise<void> => {
+  saveDirectChannels(settings); // always update local cache first
+  try {
+    await supabase
+      .from("channel_settings")
+      .upsert(
+        { id: 1, settings: settings as unknown as Json, updated_at: new Date().toISOString() },
+        { onConflict: "id" }
+      );
+  } catch (e) {
+    console.warn("Failed to save channel settings to DB:", e);
+  }
+};
+
+// ── Publish ──────────────────────────────────────────────────────
 export const publishToDirectChannels = async (postId: string): Promise<{
   facebook: { success: boolean; error?: string } | null;
   instagram: { success: boolean; error?: string } | null;
