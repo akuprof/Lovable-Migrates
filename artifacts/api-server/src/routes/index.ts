@@ -4,6 +4,8 @@ import postsRouter from "./posts";
 import zapierRouter from "./zapier";
 import socialRouter from "./social";
 import instagramRouter from "./instagram";
+import rssRouter from "./rss";
+import aggregatorRouter from "./aggregator";
 
 const router: IRouter = Router();
 
@@ -12,5 +14,7 @@ router.use(postsRouter);
 router.use(zapierRouter);
 router.use(socialRouter);
 router.use(instagramRouter);
+router.use(rssRouter);
+router.use(aggregatorRouter);
 
 export default router;

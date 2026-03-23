@@ -1,4 +1,5 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 
 const router = Router();
 
@@ -25,6 +26,21 @@ interface WAConfig {
   enabled: boolean;
 }
 
+interface TwitterConfig {
+  enabled: boolean;
+  bearerToken: string;
+  apiKey: string;
+  apiSecret: string;
+  accessToken: string;
+  accessTokenSecret: string;
+}
+
+interface BlueskyConfig {
+  enabled: boolean;
+  handle: string;
+  appPassword: string;
+}
+
 interface PublishPayload {
   article: {
     id: string;
@@ -39,6 +55,8 @@ interface PublishPayload {
   facebook?: FBConfig;
   instagram?: IGConfig;
   whatsapp?: WAConfig;
+  twitter?: TwitterConfig;
+  bluesky?: BlueskyConfig;
 }
 
 interface ChannelResult {
@@ -259,6 +277,133 @@ async function postToWhatsAppMeta(cfg: WAConfig, title: string, excerpt: string 
     return { success: false, error: json.error?.message || `HTTP ${res.status}` };
   }
   return { success: true, postId: json.messages?.[0]?.id };
+}
+
+// ── Twitter / X (OAuth 1.0a) ─────────────────────────────────────
+function buildOAuthHeader(
+  method: string,
+  url: string,
+  params: Record<string, string>,
+  apiKey: string,
+  apiSecret: string,
+  accessToken: string,
+  accessTokenSecret: string
+): string {
+  const nonce = crypto.randomBytes(16).toString("hex");
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+
+  const oauthParams: Record<string, string> = {
+    oauth_consumer_key: apiKey,
+    oauth_nonce: nonce,
+    oauth_signature_method: "HMAC-SHA1",
+    oauth_timestamp: timestamp,
+    oauth_token: accessToken,
+    oauth_version: "1.0",
+  };
+
+  const allParams = { ...params, ...oauthParams };
+  const sorted = Object.keys(allParams)
+    .sort()
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(allParams[k])}`)
+    .join("&");
+
+  const sigBase = [method.toUpperCase(), encodeURIComponent(url), encodeURIComponent(sorted)].join("&");
+  const sigKey = `${encodeURIComponent(apiSecret)}&${encodeURIComponent(accessTokenSecret)}`;
+  const signature = crypto.createHmac("sha1", sigKey).update(sigBase).digest("base64");
+
+  const headerParts = {
+    ...oauthParams,
+    oauth_signature: signature,
+  };
+
+  const header = "OAuth " + Object.keys(headerParts)
+    .sort()
+    .map((k) => `${encodeURIComponent(k)}="${encodeURIComponent(headerParts[k])}"`)
+    .join(", ");
+
+  return header;
+}
+
+async function postToTwitter(cfg: TwitterConfig, title: string, excerpt: string | null, articleUrl: string): Promise<ChannelResult> {
+  const maxLen = 270 - articleUrl.length - 2;
+  const text = `${title.slice(0, maxLen)}\n${articleUrl}`;
+
+  const url = "https://api.twitter.com/2/tweets";
+  const body = JSON.stringify({ text });
+
+  const authHeader = buildOAuthHeader(
+    "POST",
+    url,
+    {},
+    cfg.apiKey,
+    cfg.apiSecret,
+    cfg.accessToken,
+    cfg.accessTokenSecret
+  );
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: authHeader,
+    },
+    body,
+  });
+
+  const json = await res.json() as { data?: { id: string }; errors?: { message: string }[]; detail?: string };
+  if (!res.ok || json.errors) {
+    return { success: false, error: json.errors?.[0]?.message ?? json.detail ?? `HTTP ${res.status}` };
+  }
+  return { success: true, postId: json.data?.id };
+}
+
+// ── Bluesky (AT Protocol) ────────────────────────────────────────
+async function postToBluesky(cfg: BlueskyConfig, title: string, excerpt: string | null, articleUrl: string): Promise<ChannelResult> {
+  // 1. Create session
+  const sessionRes = await fetch("https://bsky.social/xrpc/com.atproto.server.createSession", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier: cfg.handle, password: cfg.appPassword }),
+  });
+
+  const session = await sessionRes.json() as { accessJwt?: string; did?: string; error?: string; message?: string };
+  if (!sessionRes.ok || !session.accessJwt || !session.did) {
+    return { success: false, error: session.message ?? session.error ?? `Auth failed: HTTP ${sessionRes.status}` };
+  }
+
+  // 2. Build post text (300 char limit on Bluesky)
+  const snippet = excerpt ? ` — ${excerpt}` : "";
+  const fullText = `${title}${snippet}\n${articleUrl}`.slice(0, 300);
+  const linkStart = Buffer.byteLength(fullText.slice(0, fullText.lastIndexOf("\n") + 1), "utf8");
+  const linkEnd = Buffer.byteLength(fullText, "utf8");
+
+  const record = {
+    $type: "app.bsky.feed.post",
+    text: fullText,
+    createdAt: new Date().toISOString(),
+    facets: [
+      {
+        index: { byteStart: linkStart, byteEnd: linkEnd },
+        features: [{ $type: "app.bsky.richtext.facet#link", uri: articleUrl }],
+      },
+    ],
+  };
+
+  // 3. Create record
+  const postRes = await fetch("https://bsky.social/xrpc/com.atproto.repo.createRecord", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${session.accessJwt}`,
+    },
+    body: JSON.stringify({ repo: session.did, collection: "app.bsky.feed.post", record }),
+  });
+
+  const posted = await postRes.json() as { uri?: string; error?: string; message?: string };
+  if (!postRes.ok || !posted.uri) {
+    return { success: false, error: posted.message ?? posted.error ?? `HTTP ${postRes.status}` };
+  }
+  return { success: true, postId: posted.uri };
 }
 
 const ENV_IG_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN ?? "";
