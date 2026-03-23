@@ -83,8 +83,14 @@ async function postToInstagram(cfg: IGConfig, imageUrl: string, title: string, e
     `\n\n#TrichyInsight #Trichy #TamilNews #திருச்சி`,
   ].filter(Boolean).join("");
 
+  // IGAA... tokens (Instagram Business Login) use graph.instagram.com
+  // EAA...  tokens (Facebook Login)          use graph.facebook.com
+  const base = cfg.accessToken.startsWith("IGAA")
+    ? "https://graph.instagram.com/v22.0"
+    : "https://graph.facebook.com/v21.0";
+
   const containerRes = await fetch(
-    `https://graph.facebook.com/v19.0/${cfg.igUserId}/media`,
+    `${base}/${cfg.igUserId}/media`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -102,7 +108,7 @@ async function postToInstagram(cfg: IGConfig, imageUrl: string, title: string, e
   }
 
   const publishRes = await fetch(
-    `https://graph.facebook.com/v19.0/${cfg.igUserId}/media_publish`,
+    `${base}/${cfg.igUserId}/media_publish`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
