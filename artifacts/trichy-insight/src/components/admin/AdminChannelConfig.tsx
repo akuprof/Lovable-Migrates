@@ -1,234 +1,406 @@
-import { useEffect, useState } from "react";
-import { ExternalLink, Globe, MessageCircle, Save, Send, Twitter, Facebook } from "lucide-react";
+import { useState } from "react";
+import {
+  AlertCircle, CheckCircle2, ChevronDown, ChevronUp,
+  ExternalLink, Facebook, Globe, Instagram, Loader2,
+  MessageCircle, Save,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import {
+  defaultDirectChannels,
+  loadDirectChannels,
+  saveDirectChannels,
+  testChannel,
+  type DirectChannelSettings,
+} from "@/lib/channel-publish";
 
-type ChannelConfig = {
-  enabled: boolean;
-  webhookUrl: string;
-  note: string;
+type TestStatus = "idle" | "testing" | "ok" | "fail";
+
+const FieldRow = ({
+  label, id, value, onChange, type = "text", placeholder, hint,
+}: {
+  label: string; id: string; value: string; onChange: (v: string) => void;
+  type?: string; placeholder?: string; hint?: string;
+}) => (
+  <div className="space-y-1">
+    <Label htmlFor={id} className="text-xs">{label}</Label>
+    <Input
+      id={id} type={type} value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className="text-xs h-8"
+    />
+    {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
+  </div>
+);
+
+const StatusBadge = ({ status }: { status: TestStatus }) => {
+  if (status === "testing") return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
+  if (status === "ok") return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+  if (status === "fail") return <AlertCircle className="h-4 w-4 text-destructive" />;
+  return null;
 };
 
-type ChannelMap = {
-  whatsapp: ChannelConfig;
-  telegram: ChannelConfig;
-  twitter: ChannelConfig;
-  facebook: ChannelConfig;
-  googlenews: ChannelConfig;
-};
+const WA_PROVIDERS = [
+  {
+    value: "greenapi" as const,
+    label: "Green API",
+    badge: "Supports Groups",
+    badgeColor: "bg-green-100 text-green-700",
+    description: "Indian-friendly, supports WhatsApp group posting. Get credentials at green-api.com.",
+    link: "https://green-api.com",
+    fields: ["instanceId", "apiToken", "groupId"] as const,
+    fieldLabels: {
+      instanceId: "Instance ID",
+      apiToken: "API Token",
+      groupId: "Chat ID (e.g. 9109XXXXXXXX@g.us for group)",
+    },
+    placeholders: {
+      instanceId: "1101XXXXXXXX",
+      apiToken: "Your Green API token",
+      groupId: "9XXXXXXXXX@g.us or groupId@g.us",
+    },
+  },
+  {
+    value: "wati" as const,
+    label: "WATI",
+    badge: "BSP Partner",
+    badgeColor: "bg-blue-100 text-blue-700",
+    description: "Official Meta partner, popular in India. Supports sending to groups via session messages.",
+    link: "https://wati.io",
+    fields: ["apiUrl", "apiToken", "groupId"] as const,
+    fieldLabels: {
+      apiUrl: "API Base URL",
+      apiToken: "API Token",
+      groupId: "Group / Chat Phone Number",
+    },
+    placeholders: {
+      apiUrl: "https://live-mt-server.wati.io/XXXXX",
+      apiToken: "Your WATI API token",
+      groupId: "+919XXXXXXXXX",
+    },
+  },
+  {
+    value: "meta" as const,
+    label: "Meta WA Business API",
+    badge: "Official",
+    badgeColor: "bg-gray-100 text-gray-700",
+    description: "Official WhatsApp Business Cloud API — sends to individual opted-in phone numbers (not groups).",
+    link: "https://developers.facebook.com/docs/whatsapp",
+    fields: ["phoneId", "wabaToken", "groupId"] as const,
+    fieldLabels: {
+      phoneId: "Phone Number ID",
+      wabaToken: "WA Business API Token",
+      groupId: "Recipient Phone (with country code)",
+    },
+    placeholders: {
+      phoneId: "Phone Number ID from Meta dashboard",
+      wabaToken: "Meta WA Business token",
+      groupId: "+919XXXXXXXXX",
+    },
+  },
+];
 
-const defaultChannels: ChannelMap = {
-  whatsapp: { enabled: false, webhookUrl: "", note: "" },
-  telegram: { enabled: false, webhookUrl: "", note: "" },
-  twitter: { enabled: false, webhookUrl: "", note: "" },
-  facebook: { enabled: false, webhookUrl: "", note: "" },
-  googlenews: { enabled: true, webhookUrl: "", note: "" },
-};
-
-const STORAGE_KEY = "trichy_channel_config";
-
-const channelMeta: Record<keyof ChannelMap, { label: string; icon: React.ReactNode; color: string; hint: string }> = {
-  whatsapp: {
-    label: "WhatsApp",
-    icon: <MessageCircle className="h-5 w-5" />,
-    color: "bg-green-500",
-    hint: "Zapier/Make webhook to broadcast via WhatsApp Business API",
-  },
-  telegram: {
-    label: "Telegram",
-    icon: <Send className="h-5 w-5" />,
-    color: "bg-sky-500",
-    hint: "Telegram Bot webhook URL (via Zapier, n8n, or direct bot API)",
-  },
-  twitter: {
-    label: "Twitter / X",
-    icon: <Twitter className="h-5 w-5" />,
-    color: "bg-black",
-    hint: "Zapier/Make webhook to post to your X/Twitter account",
-  },
-  facebook: {
-    label: "Facebook",
-    icon: <Facebook className="h-5 w-5" />,
-    color: "bg-blue-600",
-    hint: "Zapier/Make webhook to post to your Facebook Page",
-  },
-  googlenews: {
-    label: "Google News",
-    icon: <Globe className="h-5 w-5" />,
-    color: "bg-red-600",
-    hint: "Sitemap ping sent automatically via Supabase Edge Function on publish",
-  },
-};
-
-const AdminChannelConfig = () => {
+export default function AdminChannelConfig() {
   const { toast } = useToast();
-  const [channels, setChannels] = useState<ChannelMap>(defaultChannels);
-  const [saved, setSaved] = useState(false);
+  const [channels, setChannels] = useState<DirectChannelSettings>(() => loadDirectChannels());
+  const [fbStatus, setFbStatus] = useState<TestStatus>("idle");
+  const [igStatus, setIgStatus] = useState<TestStatus>("idle");
+  const [waStatus, setWaStatus] = useState<TestStatus>("idle");
+  const [waProviderOpen, setWaProviderOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<ChannelMap>;
-        setChannels((prev) => ({
-          ...prev,
-          ...parsed,
-          googlenews: prev.googlenews,
-        }));
-      }
-    } catch {
-    }
-  }, []);
-
-  const updateChannel = (key: keyof ChannelMap, field: keyof ChannelConfig, value: string | boolean) => {
-    setChannels((prev) => ({
-      ...prev,
-      [key]: { ...prev[key], [field]: value },
-    }));
-    setSaved(false);
-  };
+  const selectedWAProvider = WA_PROVIDERS.find((p) => p.value === channels.whatsapp.provider) ?? WA_PROVIDERS[0];
 
   const handleSave = () => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(channels));
-      setSaved(true);
-      toast({ title: "Channel settings சேமிக்கப்பட்டது" });
-    } catch {
-      toast({ title: "சேமிக்க முடியவில்லை", variant: "destructive" });
-    }
+    saveDirectChannels(channels);
+    toast({ title: "Channel settings saved" });
   };
 
-  const enabledCount = (Object.keys(channels) as (keyof ChannelMap)[]).filter(
-    (k) => channels[k].enabled
-  ).length;
+  const handleReset = () => {
+    const fresh = defaultDirectChannels();
+    setChannels(fresh);
+    saveDirectChannels(fresh);
+    toast({ title: "Channel settings reset" });
+  };
+
+  const handleTest = async (ch: "facebook" | "instagram" | "whatsapp") => {
+    const setStatus = ch === "facebook" ? setFbStatus : ch === "instagram" ? setIgStatus : setWaStatus;
+    setStatus("testing");
+    const result = await testChannel(ch, channels);
+    setStatus(result.success ? "ok" : "fail");
+    if (result.success) {
+      toast({ title: `${ch} test sent!` });
+    } else {
+      toast({ title: `${ch} test failed`, description: result.error, variant: "destructive" });
+    }
+    setTimeout(() => setStatus("idle"), 5000);
+  };
+
+  const updateFB = (field: keyof DirectChannelSettings["facebook"], v: string | boolean) =>
+    setChannels((p) => ({ ...p, facebook: { ...p.facebook, [field]: v } }));
+
+  const updateIG = (field: keyof DirectChannelSettings["instagram"], v: string | boolean) =>
+    setChannels((p) => ({ ...p, instagram: { ...p.instagram, [field]: v } }));
+
+  const updateWA = (field: keyof DirectChannelSettings["whatsapp"], v: string | boolean) =>
+    setChannels((p) => ({ ...p, whatsapp: { ...p.whatsapp, [field]: v } }));
+
+  const enabledCount = [channels.facebook.enabled, channels.instagram.enabled, channels.whatsapp.enabled].filter(Boolean).length;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-heading text-xl uppercase">Multi-Channel Publishing</h2>
+          <h2 className="font-heading text-xl uppercase">Direct Social Publishing</h2>
           <p className="text-muted-foreground text-sm mt-1">
-            {enabledCount} channel{enabledCount !== 1 ? "s" : ""} enabled — articles auto-post on publish.
+            {enabledCount} channel{enabledCount !== 1 ? "s" : ""} active — auto-posts when you publish an article.
           </p>
         </div>
-        <Button onClick={handleSave}>
-          <Save className="h-4 w-4" /> {saved ? "Saved" : "Save Settings"}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={handleReset}>Reset</Button>
+          <Button size="sm" onClick={handleSave}><Save className="h-4 w-4" /> Save Settings</Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {(Object.keys(channelMeta) as (keyof ChannelMap)[]).map((key) => {
-          const meta = channelMeta[key];
-          const config = channels[key];
-          const isGoogleNews = key === "googlenews";
+      {/* ── Facebook ────────────────────────────────── */}
+      <Card className={channels.facebook.enabled ? "border-blue-500/40" : ""}>
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="bg-blue-600 text-white rounded-lg p-2"><Facebook className="h-5 w-5" /></div>
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  Facebook Page
+                  {channels.facebook.enabled && <Badge className="text-[10px] bg-green-100 text-green-700">Active</Badge>}
+                </CardTitle>
+                <CardDescription className="text-xs">Posts article headline + excerpt + link to your Page</CardDescription>
+              </div>
+            </div>
+            <Switch checked={channels.facebook.enabled} onCheckedChange={(v) => updateFB("enabled", v)} />
+          </div>
+        </CardHeader>
 
-          return (
-            <Card key={key} className={config.enabled ? "border-primary/30" : ""}>
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className={`${meta.color} text-white rounded-lg p-2`}>{meta.icon}</div>
-                    <div>
-                      <CardTitle className="text-base">{meta.label}</CardTitle>
-                      {config.enabled && !isGoogleNews && (
-                        <Badge variant="secondary" className="text-xs mt-1">Active</Badge>
-                      )}
-                      {isGoogleNews && (
-                        <Badge className="text-xs mt-1 bg-green-100 text-green-700">Auto-enabled</Badge>
-                      )}
-                    </div>
-                  </div>
-                  {!isGoogleNews && (
-                    <Switch
-                      checked={config.enabled}
-                      onCheckedChange={(checked) => updateChannel(key, "enabled", checked)}
-                    />
-                  )}
+        {channels.facebook.enabled && (
+          <CardContent className="space-y-3 pt-0">
+            <div className="bg-blue-50 dark:bg-blue-950/20 rounded p-3 text-xs text-blue-700 dark:text-blue-300 space-y-1">
+              <p className="font-medium">Setup steps:</p>
+              <ol className="list-decimal list-inside space-y-0.5 text-[11px]">
+                <li>Go to <a href="https://developers.facebook.com" target="_blank" rel="noopener noreferrer" className="underline">Meta for Developers</a> → Your App → Graph API Explorer</li>
+                <li>Select your Page → generate a <strong>long-lived Page Access Token</strong></li>
+                <li>Grant permissions: <code>pages_manage_posts</code>, <code>pages_read_engagement</code></li>
+              </ol>
+            </div>
+            <FieldRow label="Facebook Page ID" id="fb-page-id" value={channels.facebook.pageId}
+              onChange={(v) => updateFB("pageId", v)} placeholder="123456789012345"
+              hint="Found in About → Page Transparency section of your Facebook Page" />
+            <FieldRow label="Page Access Token" id="fb-token" value={channels.facebook.accessToken}
+              type="password" onChange={(v) => updateFB("accessToken", v)}
+              placeholder="EAAxxxxxx..." hint="Long-lived token from Graph API Explorer" />
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" size="sm" onClick={() => void handleTest("facebook")} disabled={!channels.facebook.pageId || !channels.facebook.accessToken || fbStatus === "testing"}>
+                <StatusBadge status={fbStatus} />
+                {fbStatus === "idle" && "Test Post"}{fbStatus === "testing" && "Testing..."}{fbStatus === "ok" && "Sent!"}{fbStatus === "fail" && "Failed"}
+              </Button>
+              <Button variant="ghost" size="sm" asChild>
+                <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener noreferrer" className="gap-1.5">
+                  <ExternalLink className="h-3.5 w-3.5" /> Graph API Explorer
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* ── Instagram ───────────────────────────────── */}
+      <Card className={channels.instagram.enabled ? "border-pink-500/40" : ""}>
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="bg-gradient-to-br from-purple-500 via-pink-500 to-orange-400 text-white rounded-lg p-2">
+                <Instagram className="h-5 w-5" />
+              </div>
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  Instagram
+                  {channels.instagram.enabled && <Badge className="text-[10px] bg-green-100 text-green-700">Active</Badge>}
+                  <Badge className="text-[10px] bg-yellow-100 text-yellow-700">Requires Image</Badge>
+                </CardTitle>
+                <CardDescription className="text-xs">Posts article cover image + caption to your Business account</CardDescription>
+              </div>
+            </div>
+            <Switch checked={channels.instagram.enabled} onCheckedChange={(v) => updateIG("enabled", v)} />
+          </div>
+        </CardHeader>
+
+        {channels.instagram.enabled && (
+          <CardContent className="space-y-3 pt-0">
+            <div className="bg-pink-50 dark:bg-pink-950/20 rounded p-3 text-xs text-pink-700 dark:text-pink-300 space-y-1">
+              <p className="font-medium">Requirements:</p>
+              <ul className="list-disc list-inside space-y-0.5 text-[11px]">
+                <li>Instagram account must be a <strong>Professional / Business account</strong></li>
+                <li>Connected to a Facebook Page</li>
+                <li>Article must have a <strong>cover image</strong> (public HTTPS URL)</li>
+                <li>Same Facebook token as above works if it has <code>instagram_basic</code> permission</li>
+              </ul>
+            </div>
+            <FieldRow label="Instagram Business Account ID" id="ig-user-id" value={channels.instagram.igUserId}
+              onChange={(v) => updateIG("igUserId", v)} placeholder="17841XXXXXXXXXX"
+              hint="Found in Meta Business Suite → Instagram Account → About" />
+            <FieldRow label="Access Token" id="ig-token" value={channels.instagram.accessToken}
+              type="password" onChange={(v) => updateIG("accessToken", v)}
+              placeholder="Same token as Facebook (needs instagram_basic permission)"
+              hint="Must include permissions: instagram_basic, instagram_content_publish" />
+            <p className="text-xs text-muted-foreground">
+              ℹ️ Instagram posts will be skipped if the article has no cover image.
+            </p>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* ── WhatsApp ────────────────────────────────── */}
+      <Card className={channels.whatsapp.enabled ? "border-green-500/40" : ""}>
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="bg-[#25D366] text-white rounded-lg p-2"><MessageCircle className="h-5 w-5" /></div>
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  WhatsApp
+                  {channels.whatsapp.enabled && <Badge className="text-[10px] bg-green-100 text-green-700">Active</Badge>}
+                </CardTitle>
+                <CardDescription className="text-xs">Auto-send article to WhatsApp group or broadcast</CardDescription>
+              </div>
+            </div>
+            <Switch checked={channels.whatsapp.enabled} onCheckedChange={(v) => updateWA("enabled", v)} />
+          </div>
+        </CardHeader>
+
+        {channels.whatsapp.enabled && (
+          <CardContent className="space-y-4 pt-0">
+            {/* Provider selector */}
+            <div>
+              <Label className="text-xs mb-2 block">WhatsApp Provider</Label>
+              <button
+                onClick={() => setWaProviderOpen((p) => !p)}
+                className="w-full flex items-center justify-between border border-border rounded px-3 py-2 text-sm hover:border-primary transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <span>{selectedWAProvider.label}</span>
+                  <Badge className={`text-[10px] ${selectedWAProvider.badgeColor}`}>{selectedWAProvider.badge}</Badge>
                 </div>
-                <CardDescription className="text-xs">{meta.hint}</CardDescription>
-              </CardHeader>
-
-              {!isGoogleNews && config.enabled && (
-                <CardContent className="space-y-3 pt-0">
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`${key}-webhook`} className="text-xs">Webhook URL</Label>
-                    <Input
-                      id={`${key}-webhook`}
-                      placeholder="https://hooks.zapier.com/..."
-                      value={config.webhookUrl}
-                      onChange={(e) => updateChannel(key, "webhookUrl", e.target.value)}
-                      className="text-xs h-8"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`${key}-note`} className="text-xs">Note / Channel Name (Optional)</Label>
-                    <Input
-                      id={`${key}-note`}
-                      placeholder="e.g. Trichy Insight WhatsApp Group"
-                      value={config.note}
-                      onChange={(e) => updateChannel(key, "note", e.target.value)}
-                      className="text-xs h-8"
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground flex items-center gap-1">
-                    <ExternalLink className="h-3 w-3" />
-                    Connect via{" "}
-                    <a href="https://zapier.com" target="_blank" rel="noopener noreferrer" className="underline">
-                      Zapier
-                    </a>{" "}
-                    or{" "}
-                    <a href="https://make.com" target="_blank" rel="noopener noreferrer" className="underline">
-                      Make.com
-                    </a>
-                  </p>
-                </CardContent>
+                {waProviderOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </button>
+              {waProviderOpen && (
+                <div className="border border-border rounded mt-1 overflow-hidden">
+                  {WA_PROVIDERS.map((p) => (
+                    <button
+                      key={p.value}
+                      onClick={() => { updateWA("provider", p.value); setWaProviderOpen(false); }}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted/50 transition-colors border-b border-border last:border-0 ${channels.whatsapp.provider === p.value ? "bg-primary/5 text-primary" : ""}`}
+                    >
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{p.label}</span>
+                          <Badge className={`text-[10px] ${p.badgeColor}`}>{p.badge}</Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">{p.description}</p>
+                      </div>
+                      {channels.whatsapp.provider === p.value && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+                    </button>
+                  ))}
+                </div>
               )}
+            </div>
 
-              {isGoogleNews && (
-                <CardContent className="pt-0">
-                  <p className="text-xs text-muted-foreground">
-                    Google News sitemap is automatically pinged when you publish an article. No configuration needed.
-                  </p>
-                </CardContent>
-              )}
-            </Card>
-          );
-        })}
-      </div>
+            {/* Dynamic fields based on provider */}
+            <div className="space-y-3">
+              <div className="bg-green-50 dark:bg-green-950/20 rounded p-3 text-xs text-green-700 dark:text-green-300">
+                <p>{selectedWAProvider.description}</p>
+                <a href={selectedWAProvider.link} target="_blank" rel="noopener noreferrer" className="underline font-medium flex items-center gap-1 mt-1">
+                  Get credentials at {selectedWAProvider.label} <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
 
+              {(selectedWAProvider.fields as readonly string[]).map((field) => {
+                const label = selectedWAProvider.fieldLabels[field as keyof typeof selectedWAProvider.fieldLabels] ?? field;
+                const placeholder = selectedWAProvider.placeholders[field as keyof typeof selectedWAProvider.placeholders];
+                const isSecret = field === "apiToken" || field === "wabaToken";
+                const value = channels.whatsapp[field as keyof DirectChannelSettings["whatsapp"]] as string;
+                return (
+                  <FieldRow
+                    key={field}
+                    label={label}
+                    id={`wa-${field}`}
+                    type={isSecret ? "password" : "text"}
+                    value={value}
+                    onChange={(v) => updateWA(field as keyof DirectChannelSettings["whatsapp"], v)}
+                    placeholder={placeholder}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={waStatus === "testing"}
+                onClick={() => void handleTest("whatsapp")}
+              >
+                <StatusBadge status={waStatus} />
+                {waStatus === "idle" && "Send Test"}{waStatus === "testing" && "Sending..."}{waStatus === "ok" && "Sent!"}{waStatus === "fail" && "Failed"}
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Google News (auto, no config) */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Publishing Workflow</CardTitle>
-          <CardDescription>How content flows when you publish an article</CardDescription>
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-3">
+            <div className="bg-red-600 text-white rounded-lg p-2"><Globe className="h-5 w-5" /></div>
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                Google News
+                <Badge className="text-[10px] bg-green-100 text-green-700">Auto-enabled</Badge>
+              </CardTitle>
+              <CardDescription className="text-xs">Sitemap ping sent automatically on every publish — no config needed</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+
+      {/* Publishing workflow */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base font-heading uppercase">Publishing Workflow</CardTitle>
+          <CardDescription className="text-xs">What happens when you click "Publish Article"</CardDescription>
         </CardHeader>
         <CardContent>
-          <ol className="space-y-2 text-sm">
-            <li className="flex items-start gap-3">
-              <span className="bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs shrink-0 mt-0.5">1</span>
-              <span>Article saved to Supabase database with <code className="bg-muted px-1 rounded text-xs">is_published = true</code></span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs shrink-0 mt-0.5">2</span>
-              <span>Google News sitemap ping sent automatically via Supabase Edge Function</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs shrink-0 mt-0.5">3</span>
-              <span>Social webhook triggered — Zapier/Make distributes to enabled social channels</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs shrink-0 mt-0.5">4</span>
-              <span>Article live at <code className="bg-muted px-1 rounded text-xs">trichyinsight.online/news/[slug]</code></span>
-            </li>
+          <ol className="space-y-3">
+            {[
+              { n: 1, text: "Article saved to database with is_published = true" },
+              { n: 2, text: "Facebook Page post created via Graph API (if enabled)" },
+              { n: 3, text: "Instagram image post created via Graph API (if enabled + cover image)" },
+              { n: 4, text: "WhatsApp group message sent via your chosen provider (if enabled)" },
+              { n: 5, text: "Google News sitemap ping triggered automatically" },
+              { n: 6, text: "Zapier outbound trigger fires (if configured in Zapier tab)" },
+            ].map(({ n, text }) => (
+              <li key={n} className="flex items-start gap-3 text-sm">
+                <span className="bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs shrink-0 mt-0.5 font-bold">{n}</span>
+                <span className="text-muted-foreground">{text}</span>
+              </li>
+            ))}
           </ol>
         </CardContent>
       </Card>
     </div>
   );
-};
-
-export default AdminChannelConfig;
+}

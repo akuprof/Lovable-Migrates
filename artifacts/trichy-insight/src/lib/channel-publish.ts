@@ -1,0 +1,145 @@
+import { supabase } from "@/integrations/supabase/client";
+
+const STORAGE_KEY = "trichy_direct_channels";
+const API_BASE = "/api";
+
+export interface FacebookChannelConfig {
+  enabled: boolean;
+  pageId: string;
+  accessToken: string;
+}
+
+export interface InstagramChannelConfig {
+  enabled: boolean;
+  igUserId: string;
+  accessToken: string;
+}
+
+export interface WhatsAppChannelConfig {
+  enabled: boolean;
+  provider: "greenapi" | "wati" | "meta";
+  instanceId: string;
+  apiToken: string;
+  groupId: string;
+  phoneId: string;
+  wabaToken: string;
+  apiUrl: string;
+}
+
+export interface DirectChannelSettings {
+  facebook: FacebookChannelConfig;
+  instagram: InstagramChannelConfig;
+  whatsapp: WhatsAppChannelConfig;
+}
+
+export const defaultDirectChannels = (): DirectChannelSettings => ({
+  facebook: { enabled: false, pageId: "", accessToken: "" },
+  instagram: { enabled: false, igUserId: "", accessToken: "" },
+  whatsapp: {
+    enabled: false,
+    provider: "greenapi",
+    instanceId: "",
+    apiToken: "",
+    groupId: "",
+    phoneId: "",
+    wabaToken: "",
+    apiUrl: "",
+  },
+});
+
+export const loadDirectChannels = (): DirectChannelSettings => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultDirectChannels();
+    const parsed = JSON.parse(raw) as Partial<DirectChannelSettings>;
+    return {
+      facebook: { ...defaultDirectChannels().facebook, ...parsed.facebook },
+      instagram: { ...defaultDirectChannels().instagram, ...parsed.instagram },
+      whatsapp: { ...defaultDirectChannels().whatsapp, ...parsed.whatsapp },
+    };
+  } catch {
+    return defaultDirectChannels();
+  }
+};
+
+export const saveDirectChannels = (settings: DirectChannelSettings): void => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+};
+
+export const publishToDirectChannels = async (postId: string): Promise<{
+  facebook: { success: boolean; error?: string } | null;
+  instagram: { success: boolean; error?: string } | null;
+  whatsapp: { success: boolean; error?: string } | null;
+}> => {
+  const channels = loadDirectChannels();
+  const hasAny = channels.facebook.enabled || channels.instagram.enabled || channels.whatsapp.enabled;
+
+  if (!hasAny) {
+    return { facebook: null, instagram: null, whatsapp: null };
+  }
+
+  const { data: post, error: postError } = await supabase
+    .from("news_posts")
+    .select("id, title, slug, category, excerpt, cover_image_url, published_at")
+    .eq("id", postId)
+    .single();
+
+  if (postError || !post) {
+    const err = { success: false, error: "Post not found" };
+    return { facebook: err, instagram: err, whatsapp: err };
+  }
+
+  const siteUrl = window.location.origin + import.meta.env.BASE_URL;
+
+  const body = {
+    article: post,
+    siteUrl,
+    ...(channels.facebook.enabled ? { facebook: channels.facebook } : {}),
+    ...(channels.instagram.enabled ? { instagram: channels.instagram } : {}),
+    ...(channels.whatsapp.enabled ? { whatsapp: channels.whatsapp } : {}),
+  };
+
+  const res = await fetch(`${API_BASE}/social/publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const err = { success: false, error: `Server error ${res.status}` };
+    return { facebook: err, instagram: err, whatsapp: err };
+  }
+
+  const result = await res.json() as {
+    results: {
+      facebook?: { success: boolean; error?: string } | null;
+      instagram?: { success: boolean; error?: string } | null;
+      whatsapp?: { success: boolean; error?: string } | null;
+    };
+  };
+
+  return {
+    facebook: result.results.facebook ?? null,
+    instagram: result.results.instagram ?? null,
+    whatsapp: result.results.whatsapp ?? null,
+  };
+};
+
+export const testChannel = async (
+  channel: "facebook" | "instagram" | "whatsapp",
+  config: DirectChannelSettings
+): Promise<{ success: boolean; error?: string }> => {
+  const res = await fetch(`${API_BASE}/social/test/${channel}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      siteUrl: window.location.origin,
+      facebook: config.facebook,
+      instagram: config.instagram,
+      whatsapp: config.whatsapp,
+    }),
+  });
+
+  const json = await res.json() as { success: boolean; error?: string };
+  return json;
+};

@@ -26,6 +26,7 @@ import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
+import { publishToDirectChannels } from "@/lib/channel-publish";
 
 type NewsPost = Tables<"news_posts"> & {
   video_url?: string | null;
@@ -401,6 +402,11 @@ const Admin = () => {
           triggerSocialPublish(savedPost.id, "manual-form"),
           triggerGoogleNewsPublish(savedPost.id, "manual-form"),
           triggerZapierForEvent("article.published", savedPost.id),
+          publishToDirectChannels(savedPost.id).then((r) => {
+            if (r.facebook && !r.facebook.success) toast({ title: "Facebook post failed", description: r.facebook.error, variant: "destructive" });
+            if (r.instagram && !r.instagram.success) toast({ title: "Instagram post failed", description: r.instagram.error, variant: "destructive" });
+            if (r.whatsapp && !r.whatsapp.success) toast({ title: "WhatsApp failed", description: r.whatsapp.error, variant: "destructive" });
+          }),
         ]);
         handleSocialPushResult(socialResult);
         handleGoogleNewsPushResult(googleNewsResult);
@@ -460,6 +466,11 @@ const Admin = () => {
           triggerSocialPublish(post.id, "toggle-publish"),
           triggerGoogleNewsPublish(post.id, "toggle-publish"),
           triggerZapierForEvent("article.published", post.id),
+          publishToDirectChannels(post.id).then((r) => {
+            if (r.facebook && !r.facebook.success) toast({ title: "Facebook post failed", description: r.facebook.error, variant: "destructive" });
+            if (r.instagram && !r.instagram.success) toast({ title: "Instagram post failed", description: r.instagram.error, variant: "destructive" });
+            if (r.whatsapp && !r.whatsapp.success) toast({ title: "WhatsApp failed", description: r.whatsapp.error, variant: "destructive" });
+          }),
         ]);
         handleSocialPushResult(socialResult);
         handleGoogleNewsPushResult(googleNewsResult);
