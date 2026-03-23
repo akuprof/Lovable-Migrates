@@ -372,11 +372,11 @@ export default function AdminChannelConfig() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={!channels.instagram.accessToken || igStatus === "testing"}
+                    disabled={igStatus === "testing"}
                     onClick={() => void handleTest("instagram")}
                   >
                     <StatusBadge status={igStatus} />
-                    {igStatus === "idle" && "Verify Token"}{igStatus === "testing" && "Checking..."}{igStatus === "ok" && "Connected!"}{igStatus === "fail" && "Failed"}
+                    {igStatus === "idle" && "Send Test Post"}{igStatus === "testing" && "Posting..."}{igStatus === "ok" && "Posted!"}{igStatus === "fail" && "Failed"}
                   </Button>
                   <Button variant="ghost" size="sm" asChild>
                     <a href="https://developers.facebook.com" target="_blank" rel="noopener noreferrer" className="gap-1.5">

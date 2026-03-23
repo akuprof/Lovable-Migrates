@@ -102,9 +102,28 @@ async function postToInstagram(cfg: IGConfig, imageUrl: string, title: string, e
     }
   );
 
-  const container = await containerRes.json() as { id?: string; error?: { message: string } };
+  const container = await containerRes.json() as { id?: string; error?: { message: string; code?: number } };
   if (!containerRes.ok || container.error || !container.id) {
-    return { success: false, error: container.error?.message || "Failed to create media container" };
+    const msg = container.error?.message || `HTTP ${containerRes.status}`;
+    console.error("Instagram container error:", container);
+    return { success: false, error: `Container creation failed: ${msg}` };
+  }
+
+  // Poll for container to reach FINISHED status (required by Meta)
+  const maxAttempts = 10;
+  for (let i = 0; i < maxAttempts; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const statusRes = await fetch(
+      `${base}/${container.id}?fields=status_code&access_token=${cfg.accessToken}`
+    );
+    const statusData = await statusRes.json() as { status_code?: string; error?: { message: string } };
+    if (statusData.status_code === "FINISHED") break;
+    if (statusData.status_code === "ERROR") {
+      return { success: false, error: "Instagram media processing error — try a different image URL" };
+    }
+    if (i === maxAttempts - 1) {
+      return { success: false, error: "Instagram media container timed out — try again" };
+    }
   }
 
   const publishRes = await fetch(
@@ -314,7 +333,13 @@ router.post("/social/test/:channel", async (req, res) => {
     if (channel === "facebook" && body.facebook) {
       result = await postToFacebook(body.facebook, articleUrl, testArticle.title, testArticle.excerpt);
     } else if (channel === "instagram" && body.instagram) {
-      result = { success: false, error: "Instagram test requires a real image URL — post a live article to test" };
+      const igCfg = {
+        ...body.instagram,
+        accessToken: body.instagram.accessToken || process.env.INSTAGRAM_ACCESS_TOKEN || "",
+        igUserId: body.instagram.igUserId || "17841447727738548",
+      };
+      const testImageUrl = "https://images.unsplash.com/photo-1582510003544-4d00b7f74220?w=1080&q=80";
+      result = await postToInstagram(igCfg, testImageUrl, testArticle.title, testArticle.excerpt, articleUrl);
     } else if (channel === "whatsapp" && body.whatsapp) {
       const wa = body.whatsapp;
       if (wa.provider === "greenapi") result = await postToWhatsAppGreenAPI(wa, testArticle.title, testArticle.excerpt, articleUrl);
