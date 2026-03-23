@@ -302,18 +302,32 @@ export default function AdminChannelConfig() {
               </div>
             </div>
 
-            {/* Step 2 — Token */}
+            {/* Step 2 — Business Login */}
             <div className="border border-border rounded-lg overflow-hidden">
               <div className="bg-muted/50 px-4 py-2.5 border-b border-border flex items-center gap-2">
                 <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">2</span>
-                <span className="text-sm font-medium">Generate Access Token</span>
+                <span className="text-sm font-medium">Connect via Instagram Business Login</span>
               </div>
               <div className="p-4 space-y-3">
-                <ol className="text-xs text-muted-foreground space-y-2 list-decimal list-inside">
-                  <li>In Meta for Developers → Instagram → your <strong>trichyinsight</strong> account → click <strong>"Generate token"</strong></li>
-                  <li>Grant permissions: <code className="bg-muted px-1 rounded">instagram_basic</code> + <code className="bg-muted px-1 rounded">instagram_content_publish</code></li>
-                  <li>Copy the generated token and paste it below</li>
-                </ol>
+                <p className="text-xs text-muted-foreground">
+                  Click the button below — it opens Instagram's permission screen. After you approve, you'll be redirected back here and the token will be saved <strong>automatically</strong>.
+                </p>
+
+                <a
+                  href="https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=1976213376265645&redirect_uri=https%3A%2F%2Ftrichyinsight.online%2Fadmin&response_type=code&scope=instagram_business_basic%2Cinstagram_business_manage_messages%2Cinstagram_business_manage_comments%2Cinstagram_business_content_publish%2Cinstagram_business_manage_insights"
+                  className="flex items-center justify-center gap-2 w-full rounded-lg py-2.5 px-4 text-sm font-semibold text-white"
+                  style={{ background: "linear-gradient(135deg, #833ab4, #fd1d1d, #fcb045)" }}
+                >
+                  <Instagram className="h-4 w-4" />
+                  Connect @trichyinsight with Instagram
+                </a>
+
+                <div className="flex items-start gap-2 bg-muted/50 rounded p-2.5">
+                  <div className="mt-0.5 text-amber-500 shrink-0">⚠</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    The token exchange requires <strong>INSTAGRAM_APP_SECRET</strong> to be set in your environment secrets. Without it, the auto-save won't work — add it from Meta for Developers → App Settings → Basic → App Secret.
+                  </p>
+                </div>
 
                 <div className="space-y-1">
                   <Label className="text-xs font-medium">Your Instagram Business Account ID</Label>
@@ -326,7 +340,6 @@ export default function AdminChannelConfig() {
                       {copiedKey === "ig-user-id" ? <CheckCircle2 className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
                     </Button>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">This is pre-filled from your Meta account — already set below</p>
                 </div>
               </div>
             </div>

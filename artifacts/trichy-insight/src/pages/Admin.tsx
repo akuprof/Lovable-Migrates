@@ -26,7 +26,7 @@ import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
-import { publishToDirectChannels } from "@/lib/channel-publish";
+import { loadDirectChannels, publishToDirectChannels, saveDirectChannels } from "@/lib/channel-publish";
 
 type NewsPost = Tables<"news_posts"> & {
   video_url?: string | null;
@@ -178,6 +178,54 @@ const Admin = () => {
     if (!user) { setCheckingRole(false); setLoadingPosts(false); return; }
     void fetchAdminState(user.id);
   }, [authLoading, user?.id]);
+
+  // Instagram OAuth callback — detect ?code= redirect from Meta and exchange for token
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    if (!code) return;
+
+    // Remove code from URL immediately so it can't be replayed
+    const cleanUrl = window.location.pathname;
+    window.history.replaceState({}, "", cleanUrl);
+
+    setActiveTab("channels");
+    toast({ title: "Instagram அங்கீகரிக்கிறது...", description: "Access token பெறுகிறோம்" });
+
+    const API_BASE = import.meta.env.VITE_API_URL as string | undefined ?? "/api";
+
+    fetch(`${API_BASE}/instagram/oauth?code=${encodeURIComponent(code)}`)
+      .then((r) => r.json())
+      .then((data: { access_token?: string; ig_user_id?: string; expires_in?: number; error?: string }) => {
+        if (data.error || !data.access_token) {
+          toast({
+            title: "Instagram token தோல்வி",
+            description: data.error ?? "Unknown error",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        const channels = loadDirectChannels();
+        channels.instagram.enabled = true;
+        channels.instagram.accessToken = data.access_token;
+        if (data.ig_user_id) channels.instagram.igUserId = data.ig_user_id;
+        saveDirectChannels(channels);
+
+        const expiryDays = data.expires_in ? Math.round(data.expires_in / 86400) : 60;
+        toast({
+          title: "Instagram இணைக்கப்பட்டது!",
+          description: `Long-lived token saved — ${expiryDays} நாட்கள் செல்லுபடியாகும். Channels tab-ல் சேமிக்கவும்.`,
+        });
+      })
+      .catch((err: unknown) => {
+        toast({
+          title: "Instagram OAuth பிழை",
+          description: String(err),
+          variant: "destructive",
+        });
+      });
+  }, []);
 
   const resetForm = () => { setForm(emptyForm); setEditingId(null); };
 
