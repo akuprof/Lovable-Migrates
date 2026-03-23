@@ -47,27 +47,48 @@ interface ChannelResult {
   postId?: string;
 }
 
-async function postToFacebook(cfg: FBConfig, articleUrl: string, title: string, excerpt: string | null): Promise<ChannelResult> {
-  const message = [
+async function postToFacebook(cfg: FBConfig, articleUrl: string, title: string, excerpt: string | null, imageUrl?: string | null): Promise<ChannelResult> {
+  const caption = [
     `📰 ${title}`,
     excerpt ? `\n${excerpt}` : "",
     `\n🔗 ${articleUrl}`,
     `\n\n— Trichy Insight`,
   ].filter(Boolean).join("");
 
+  if (imageUrl) {
+    // Post with image via /photos endpoint
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${cfg.pageId}/photos`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: imageUrl,
+          caption,
+          access_token: cfg.accessToken,
+        }),
+      }
+    );
+    const json = await res.json() as { id?: string; post_id?: string; error?: { message: string } };
+    if (!res.ok || json.error) {
+      return { success: false, error: json.error?.message || `HTTP ${res.status}` };
+    }
+    return { success: true, postId: json.post_id ?? json.id };
+  }
+
+  // Text + link fallback when no image
   const res = await fetch(
-    `https://graph.facebook.com/v19.0/${cfg.pageId}/feed`,
+    `https://graph.facebook.com/v21.0/${cfg.pageId}/feed`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        message,
+        message: caption,
         link: articleUrl,
         access_token: cfg.accessToken,
       }),
     }
   );
-
   const json = await res.json() as { id?: string; error?: { message: string } };
   if (!res.ok || json.error) {
     return { success: false, error: json.error?.message || `HTTP ${res.status}` };
@@ -262,7 +283,7 @@ router.post("/social/publish", async (req, res) => {
 
   if (facebook?.enabled && facebook.pageId && facebook.accessToken) {
     tasks.push(
-      postToFacebook(facebook, articleUrl, article.title, article.excerpt)
+      postToFacebook(facebook, articleUrl, article.title, article.excerpt, article.cover_image_url)
         .then((r) => { results.facebook = r; })
         .catch((e) => { results.facebook = { success: false, error: String(e) }; })
     );
@@ -331,7 +352,8 @@ router.post("/social/test/:channel", async (req, res) => {
 
   try {
     if (channel === "facebook" && body.facebook) {
-      result = await postToFacebook(body.facebook, articleUrl, testArticle.title, testArticle.excerpt);
+      const testImageUrl = "https://images.unsplash.com/photo-1582510003544-4d00b7f74220?w=1080&q=80";
+      result = await postToFacebook(body.facebook, articleUrl, testArticle.title, testArticle.excerpt, testImageUrl);
     } else if (channel === "instagram" && body.instagram) {
       const igCfg = {
         ...body.instagram,
