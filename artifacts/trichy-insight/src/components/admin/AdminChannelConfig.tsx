@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   AlertCircle, CheckCircle2, ChevronDown, ChevronUp,
-  ExternalLink, Facebook, Globe, Instagram, Loader2,
+  Copy, ExternalLink, Facebook, Globe, Instagram, Loader2,
   MessageCircle, Save,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -113,6 +113,19 @@ export default function AdminChannelConfig() {
   const [igStatus, setIgStatus] = useState<TestStatus>("idle");
   const [waStatus, setWaStatus] = useState<TestStatus>("idle");
   const [waProviderOpen, setWaProviderOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const WEBHOOK_CALLBACK_URL = "https://trichyinsight.online/api/instagram/webhook";
+  const WEBHOOK_VERIFY_TOKEN = "trichy_insight_ig_webhook_2026";
+  const IG_USER_ID = "17841447727738548";
+
+  const copyText = (text: string, key: string) => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedKey(key);
+      toast({ title: "Copied!" });
+      setTimeout(() => setCopiedKey(null), 2000);
+    });
+  };
 
   const selectedWAProvider = WA_PROVIDERS.find((p) => p.value === channels.whatsapp.provider) ?? WA_PROVIDERS[0];
 
@@ -227,11 +240,10 @@ export default function AdminChannelConfig() {
               </div>
               <div>
                 <CardTitle className="text-base flex items-center gap-2">
-                  Instagram
+                  Instagram — @trichyinsight
                   {channels.instagram.enabled && <Badge className="text-[10px] bg-green-100 text-green-700">Active</Badge>}
-                  <Badge className="text-[10px] bg-yellow-100 text-yellow-700">Requires Image</Badge>
                 </CardTitle>
-                <CardDescription className="text-xs">Posts article cover image + caption to your Business account</CardDescription>
+                <CardDescription className="text-xs">Auto-posts cover image + caption when you publish an article</CardDescription>
               </div>
             </div>
             <Switch checked={channels.instagram.enabled} onCheckedChange={(v) => updateIG("enabled", v)} />
@@ -239,25 +251,135 @@ export default function AdminChannelConfig() {
         </CardHeader>
 
         {channels.instagram.enabled && (
-          <CardContent className="space-y-3 pt-0">
-            <div className="bg-pink-50 dark:bg-pink-950/20 rounded p-3 text-xs text-pink-700 dark:text-pink-300 space-y-1">
-              <p className="font-medium">Requirements:</p>
-              <ul className="list-disc list-inside space-y-0.5 text-[11px]">
-                <li>Instagram account must be a <strong>Professional / Business account</strong></li>
-                <li>Connected to a Facebook Page</li>
-                <li>Article must have a <strong>cover image</strong> (public HTTPS URL)</li>
-                <li>Same Facebook token as above works if it has <code>instagram_basic</code> permission</li>
-              </ul>
+          <CardContent className="space-y-5 pt-0">
+
+            {/* Step 1 — Webhook */}
+            <div className="border border-border rounded-lg overflow-hidden">
+              <div className="bg-muted/50 px-4 py-2.5 border-b border-border flex items-center gap-2">
+                <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">1</span>
+                <span className="text-sm font-medium">Configure Webhook in Meta for Developers</span>
+              </div>
+              <div className="p-4 space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Go to your app in <a href="https://developers.facebook.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">Meta for Developers</a> → Instagram → Webhooks → enter these values:
+                </p>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium">Callback URL</Label>
+                  <div className="flex gap-2 items-center">
+                    <code className="flex-1 bg-muted text-foreground rounded px-3 py-1.5 text-xs font-mono break-all">
+                      {WEBHOOK_CALLBACK_URL}
+                    </code>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0"
+                      onClick={() => copyText(WEBHOOK_CALLBACK_URL, "webhook-url")}>
+                      {copiedKey === "webhook-url" ? <CheckCircle2 className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium">Verify Token</Label>
+                  <div className="flex gap-2 items-center">
+                    <code className="flex-1 bg-muted text-foreground rounded px-3 py-1.5 text-xs font-mono">
+                      {WEBHOOK_VERIFY_TOKEN}
+                    </code>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0"
+                      onClick={() => copyText(WEBHOOK_VERIFY_TOKEN, "verify-token")}>
+                      {copiedKey === "verify-token" ? <CheckCircle2 className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">Paste these exactly into the Meta Developer webhook configuration fields</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium">Webhook Subscription fields to enable</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {["mentions", "story_insights", "comments", "live_comments"].map((f) => (
+                      <code key={f} className="bg-muted rounded px-2 py-0.5 text-[11px] font-mono">{f}</code>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
-            <FieldRow label="Instagram Business Account ID" id="ig-user-id" value={channels.instagram.igUserId}
-              onChange={(v) => updateIG("igUserId", v)} placeholder="17841XXXXXXXXXX"
-              hint="Found in Meta Business Suite → Instagram Account → About" />
-            <FieldRow label="Access Token" id="ig-token" value={channels.instagram.accessToken}
-              type="password" onChange={(v) => updateIG("accessToken", v)}
-              placeholder="Same token as Facebook (needs instagram_basic permission)"
-              hint="Must include permissions: instagram_basic, instagram_content_publish" />
+
+            {/* Step 2 — Token */}
+            <div className="border border-border rounded-lg overflow-hidden">
+              <div className="bg-muted/50 px-4 py-2.5 border-b border-border flex items-center gap-2">
+                <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">2</span>
+                <span className="text-sm font-medium">Generate Access Token</span>
+              </div>
+              <div className="p-4 space-y-3">
+                <ol className="text-xs text-muted-foreground space-y-2 list-decimal list-inside">
+                  <li>In Meta for Developers → Instagram → your <strong>trichyinsight</strong> account → click <strong>"Generate token"</strong></li>
+                  <li>Grant permissions: <code className="bg-muted px-1 rounded">instagram_basic</code> + <code className="bg-muted px-1 rounded">instagram_content_publish</code></li>
+                  <li>Copy the generated token and paste it below</li>
+                </ol>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Your Instagram Business Account ID</Label>
+                  <div className="flex gap-2 items-center">
+                    <code className="flex-1 bg-green-50 dark:bg-green-950/20 text-green-700 dark:text-green-300 rounded px-3 py-1.5 text-xs font-mono font-bold">
+                      {IG_USER_ID}
+                    </code>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0"
+                      onClick={() => copyText(IG_USER_ID, "ig-user-id")}>
+                      {copiedKey === "ig-user-id" ? <CheckCircle2 className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">This is pre-filled from your Meta account — already set below</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Step 3 — Fill fields */}
+            <div className="border border-border rounded-lg overflow-hidden">
+              <div className="bg-muted/50 px-4 py-2.5 border-b border-border flex items-center gap-2">
+                <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">3</span>
+                <span className="text-sm font-medium">Paste Token Here</span>
+              </div>
+              <div className="p-4 space-y-3">
+                <FieldRow
+                  label="Instagram Business Account ID"
+                  id="ig-user-id-field"
+                  value={channels.instagram.igUserId || IG_USER_ID}
+                  onChange={(v) => updateIG("igUserId", v)}
+                  placeholder={IG_USER_ID}
+                  hint="Your account ID — already set to 17841447727738548"
+                />
+                <FieldRow
+                  label="Access Token (from Step 2)"
+                  id="ig-token"
+                  type="password"
+                  value={channels.instagram.accessToken}
+                  onChange={(v) => updateIG("accessToken", v)}
+                  placeholder="Paste the token generated from Meta for Developers here..."
+                  hint="Token must include instagram_basic and instagram_content_publish permissions"
+                />
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!channels.instagram.accessToken || igStatus === "testing"}
+                    onClick={() => void handleTest("instagram")}
+                  >
+                    <StatusBadge status={igStatus} />
+                    {igStatus === "idle" && "Verify Token"}{igStatus === "testing" && "Checking..."}{igStatus === "ok" && "Connected!"}{igStatus === "fail" && "Failed"}
+                  </Button>
+                  <Button variant="ghost" size="sm" asChild>
+                    <a href="https://developers.facebook.com" target="_blank" rel="noopener noreferrer" className="gap-1.5">
+                      <ExternalLink className="h-3.5 w-3.5" /> Open Meta for Developers
+                    </a>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-amber-50 dark:bg-amber-950/20 rounded p-3 text-xs text-amber-700 dark:text-amber-300">
+              <strong>Step 4 — App Review:</strong> Meta requires app review before posting live. While in development mode, you can only post to test accounts. Submit your app for review at Meta for Developers → App Review.
+            </div>
+
             <p className="text-xs text-muted-foreground">
-              ℹ️ Instagram posts will be skipped if the article has no cover image.
+              ℹ️ Instagram auto-posts will only work if the article has a cover image (public HTTPS URL).
             </p>
           </CardContent>
         )}

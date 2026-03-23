@@ -34,7 +34,7 @@ export interface DirectChannelSettings {
 
 export const defaultDirectChannels = (): DirectChannelSettings => ({
   facebook: { enabled: false, pageId: "", accessToken: "" },
-  instagram: { enabled: false, igUserId: "", accessToken: "" },
+  instagram: { enabled: false, igUserId: "17841447727738548", accessToken: "" },
   whatsapp: {
     enabled: false,
     provider: "greenapi",
