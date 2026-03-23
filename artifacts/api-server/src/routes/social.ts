@@ -215,6 +215,9 @@ async function postToWhatsAppMeta(cfg: WAConfig, title: string, excerpt: string 
   return { success: true, postId: json.messages?.[0]?.id };
 }
 
+const ENV_IG_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN ?? "";
+const ENV_IG_USER_ID = "17841447727738548";
+
 router.post("/social/publish", async (req, res) => {
   const body = req.body as PublishPayload;
   if (!body?.article) {
@@ -240,10 +243,16 @@ router.post("/social/publish", async (req, res) => {
     );
   }
 
-  if (instagram?.enabled && instagram.igUserId && instagram.accessToken) {
+  // Use server-side env token as fallback if front-end didn't supply one
+  const igToken = instagram?.accessToken || ENV_IG_TOKEN;
+  const igUserId = instagram?.igUserId || ENV_IG_USER_ID;
+  const igEnabled = instagram?.enabled ?? (!!ENV_IG_TOKEN);
+
+  if (igEnabled && igUserId && igToken) {
+    const igCfg: IGConfig = { enabled: true, igUserId, accessToken: igToken };
     if (article.cover_image_url) {
       tasks.push(
-        postToInstagram(instagram, article.cover_image_url, article.title, article.excerpt, articleUrl)
+        postToInstagram(igCfg, article.cover_image_url, article.title, article.excerpt, articleUrl)
           .then((r) => { results.instagram = r; })
           .catch((e) => { results.instagram = { success: false, error: String(e) }; })
       );
