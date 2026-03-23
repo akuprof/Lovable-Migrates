@@ -311,7 +311,7 @@ function buildOAuthHeader(
   const sigKey = `${encodeURIComponent(apiSecret)}&${encodeURIComponent(accessTokenSecret)}`;
   const signature = crypto.createHmac("sha1", sigKey).update(sigBase).digest("base64");
 
-  const headerParts = {
+  const headerParts: Record<string, string> = {
     ...oauthParams,
     oauth_signature: signature,
   };
@@ -418,10 +418,14 @@ router.post("/social/publish", async (req, res) => {
   const { article, siteUrl, facebook, instagram, whatsapp } = body;
   const articleUrl = `${siteUrl.replace(/\/$/, "")}/news/${article.slug}`;
 
+  const { twitter, bluesky } = body;
+
   const results: Record<string, ChannelResult | null> = {
     facebook: null,
     instagram: null,
     whatsapp: null,
+    twitter: null,
+    bluesky: null,
   };
 
   const tasks: Promise<void>[] = [];
@@ -434,7 +438,6 @@ router.post("/social/publish", async (req, res) => {
     );
   }
 
-  // Use server-side env token as fallback if front-end didn't supply one
   const igToken = instagram?.accessToken || ENV_IG_TOKEN;
   const igUserId = instagram?.igUserId || ENV_IG_USER_ID;
   const igEnabled = instagram?.enabled ?? (!!ENV_IG_TOKEN);
@@ -455,19 +458,29 @@ router.post("/social/publish", async (req, res) => {
   if (whatsapp?.enabled) {
     const wa = whatsapp;
     let task: Promise<ChannelResult>;
-
-    if (wa.provider === "greenapi") {
-      task = postToWhatsAppGreenAPI(wa, article.title, article.excerpt, articleUrl);
-    } else if (wa.provider === "wati") {
-      task = postToWhatsAppWATI(wa, article.title, article.excerpt, articleUrl);
-    } else {
-      task = postToWhatsAppMeta(wa, article.title, article.excerpt, articleUrl);
-    }
-
+    if (wa.provider === "greenapi") task = postToWhatsAppGreenAPI(wa, article.title, article.excerpt, articleUrl);
+    else if (wa.provider === "wati") task = postToWhatsAppWATI(wa, article.title, article.excerpt, articleUrl);
+    else task = postToWhatsAppMeta(wa, article.title, article.excerpt, articleUrl);
     tasks.push(
       task
         .then((r) => { results.whatsapp = r; })
         .catch((e) => { results.whatsapp = { success: false, error: String(e) }; })
+    );
+  }
+
+  if (twitter?.enabled && twitter.apiKey && twitter.accessToken) {
+    tasks.push(
+      postToTwitter(twitter, article.title, article.excerpt, articleUrl)
+        .then((r) => { results.twitter = r; })
+        .catch((e) => { results.twitter = { success: false, error: String(e) }; })
+    );
+  }
+
+  if (bluesky?.enabled && bluesky.handle && bluesky.appPassword) {
+    tasks.push(
+      postToBluesky(bluesky, article.title, article.excerpt, articleUrl)
+        .then((r) => { results.bluesky = r; })
+        .catch((e) => { results.bluesky = { success: false, error: String(e) }; })
     );
   }
 
@@ -512,6 +525,10 @@ router.post("/social/test/:channel", async (req, res) => {
       if (wa.provider === "greenapi") result = await postToWhatsAppGreenAPI(wa, testArticle.title, testArticle.excerpt, articleUrl);
       else if (wa.provider === "wati") result = await postToWhatsAppWATI(wa, testArticle.title, testArticle.excerpt, articleUrl);
       else result = await postToWhatsAppMeta(wa, testArticle.title, testArticle.excerpt, articleUrl);
+    } else if (channel === "twitter" && body.twitter) {
+      result = await postToTwitter(body.twitter, testArticle.title, testArticle.excerpt, articleUrl);
+    } else if (channel === "bluesky" && body.bluesky) {
+      result = await postToBluesky(body.bluesky, testArticle.title, testArticle.excerpt, articleUrl);
     } else {
       result = { success: false, error: `Unknown channel: ${channel}` };
     }

@@ -115,6 +115,8 @@ export default function AdminChannelConfig() {
   const [fbStatus, setFbStatus] = useState<TestStatus>("idle");
   const [igStatus, setIgStatus] = useState<TestStatus>("idle");
   const [waStatus, setWaStatus] = useState<TestStatus>("idle");
+  const [twStatus, setTwStatus] = useState<TestStatus>("idle");
+  const [bsStatus, setBsStatus] = useState<TestStatus>("idle");
   const [waProviderOpen, setWaProviderOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -154,8 +156,13 @@ export default function AdminChannelConfig() {
     toast({ title: "Channel settings reset" });
   };
 
-  const handleTest = async (ch: "facebook" | "instagram" | "whatsapp") => {
-    const setStatus = ch === "facebook" ? setFbStatus : ch === "instagram" ? setIgStatus : setWaStatus;
+  const handleTest = async (ch: "facebook" | "instagram" | "whatsapp" | "twitter" | "bluesky") => {
+    const setStatus =
+      ch === "facebook" ? setFbStatus :
+      ch === "instagram" ? setIgStatus :
+      ch === "whatsapp" ? setWaStatus :
+      ch === "twitter" ? setTwStatus :
+      setBsStatus;
     setStatus("testing");
     const result = await testChannel(ch, channels);
     setStatus(result.success ? "ok" : "fail");
@@ -176,7 +183,19 @@ export default function AdminChannelConfig() {
   const updateWA = (field: keyof DirectChannelSettings["whatsapp"], v: string | boolean) =>
     setChannels((p) => ({ ...p, whatsapp: { ...p.whatsapp, [field]: v } }));
 
-  const enabledCount = [channels.facebook.enabled, channels.instagram.enabled, channels.whatsapp.enabled].filter(Boolean).length;
+  const updateTW = (field: keyof DirectChannelSettings["twitter"], v: string | boolean) =>
+    setChannels((p) => ({ ...p, twitter: { ...p.twitter, [field]: v } }));
+
+  const updateBS = (field: keyof DirectChannelSettings["bluesky"], v: string | boolean) =>
+    setChannels((p) => ({ ...p, bluesky: { ...p.bluesky, [field]: v } }));
+
+  const enabledCount = [
+    channels.facebook.enabled,
+    channels.instagram.enabled,
+    channels.whatsapp.enabled,
+    channels.twitter.enabled,
+    channels.bluesky.enabled,
+  ].filter(Boolean).length;
 
   return (
     <div className="space-y-6">
@@ -515,6 +534,112 @@ export default function AdminChannelConfig() {
         )}
       </Card>
 
+      {/* ── Twitter / X ─────────────────────────────── */}
+      <Card className={channels.twitter.enabled ? "border-sky-500/40" : ""}>
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="bg-black text-white rounded-lg p-2 w-9 h-9 flex items-center justify-center font-bold text-base">𝕏</div>
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  Twitter / X
+                  {channels.twitter.enabled && <Badge className="text-[10px] bg-green-100 text-green-700">Active</Badge>}
+                </CardTitle>
+                <CardDescription className="text-xs">Posts headline + article link as a tweet on publish</CardDescription>
+              </div>
+            </div>
+            <Switch checked={channels.twitter.enabled} onCheckedChange={(v) => updateTW("enabled", v)} />
+          </div>
+        </CardHeader>
+
+        {channels.twitter.enabled && (
+          <CardContent className="space-y-3 pt-0">
+            <div className="bg-sky-50 dark:bg-sky-950/20 rounded p-3 text-xs text-sky-700 dark:text-sky-300 space-y-1">
+              <p className="font-medium">Setup steps:</p>
+              <ol className="list-decimal list-inside space-y-0.5 text-[11px]">
+                <li>Go to <a href="https://developer.twitter.com/en/portal/projects-and-apps" target="_blank" rel="noopener noreferrer" className="underline">developer.twitter.com</a> → Create App</li>
+                <li>Under <strong>Keys and Tokens</strong> → generate Consumer Keys + Access Token & Secret</li>
+                <li>Set App permissions to <strong>Read and Write</strong></li>
+                <li>Requires <strong>Basic ($100/mo)</strong> or higher Twitter API plan for posting</li>
+              </ol>
+            </div>
+            <FieldRow label="API Key (Consumer Key)" id="tw-api-key" value={channels.twitter.apiKey}
+              onChange={(v) => updateTW("apiKey", v)} placeholder="your_api_key" />
+            <FieldRow label="API Secret (Consumer Secret)" id="tw-api-secret" value={channels.twitter.apiSecret}
+              type="password" onChange={(v) => updateTW("apiSecret", v)} placeholder="your_api_secret" />
+            <FieldRow label="Access Token" id="tw-access-token" value={channels.twitter.accessToken}
+              type="password" onChange={(v) => updateTW("accessToken", v)} placeholder="your_access_token" />
+            <FieldRow label="Access Token Secret" id="tw-access-secret" value={channels.twitter.accessTokenSecret}
+              type="password" onChange={(v) => updateTW("accessTokenSecret", v)} placeholder="your_access_token_secret" />
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" size="sm"
+                onClick={() => void handleTest("twitter")}
+                disabled={!channels.twitter.apiKey || !channels.twitter.accessToken || twStatus === "testing"}>
+                <StatusBadge status={twStatus} />
+                {twStatus === "idle" && "Test Tweet"}{twStatus === "testing" && "Posting..."}{twStatus === "ok" && "Sent!"}{twStatus === "fail" && "Failed"}
+              </Button>
+              <Button variant="ghost" size="sm" asChild>
+                <a href="https://developer.twitter.com/en/portal/projects-and-apps" target="_blank" rel="noopener noreferrer" className="gap-1.5">
+                  <ExternalLink className="h-3.5 w-3.5" /> Developer Portal
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* ── Bluesky ──────────────────────────────────── */}
+      <Card className={channels.bluesky.enabled ? "border-indigo-500/40" : ""}>
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="bg-indigo-600 text-white rounded-lg p-2 w-9 h-9 flex items-center justify-center text-base">🦋</div>
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  Bluesky
+                  {channels.bluesky.enabled && <Badge className="text-[10px] bg-green-100 text-green-700">Active</Badge>}
+                  <Badge className="text-[10px] bg-green-100 text-green-700">Free</Badge>
+                </CardTitle>
+                <CardDescription className="text-xs">Posts headline + article link to Bluesky — completely free, no API plan needed</CardDescription>
+              </div>
+            </div>
+            <Switch checked={channels.bluesky.enabled} onCheckedChange={(v) => updateBS("enabled", v)} />
+          </div>
+        </CardHeader>
+
+        {channels.bluesky.enabled && (
+          <CardContent className="space-y-3 pt-0">
+            <div className="bg-indigo-50 dark:bg-indigo-950/20 rounded p-3 text-xs text-indigo-700 dark:text-indigo-300 space-y-1">
+              <p className="font-medium">Setup steps (free, takes 2 minutes):</p>
+              <ol className="list-decimal list-inside space-y-0.5 text-[11px]">
+                <li>Create a <a href="https://bsky.app" target="_blank" rel="noopener noreferrer" className="underline">Bluesky account</a> for Trichy Insight</li>
+                <li>Go to <strong>Settings → App Passwords → Add App Password</strong></li>
+                <li>Name it "TrichyInsight CMS" and paste the generated password below</li>
+              </ol>
+            </div>
+            <FieldRow label="Bluesky Handle" id="bs-handle" value={channels.bluesky.handle}
+              onChange={(v) => updateBS("handle", v)} placeholder="trichyinsight.bsky.social"
+              hint="Your Bluesky username (with or without @)" />
+            <FieldRow label="App Password" id="bs-password" value={channels.bluesky.appPassword}
+              type="password" onChange={(v) => updateBS("appPassword", v)}
+              placeholder="xxxx-xxxx-xxxx-xxxx" hint="Generated from Settings → App Passwords — NOT your login password" />
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" size="sm"
+                onClick={() => void handleTest("bluesky")}
+                disabled={!channels.bluesky.handle || !channels.bluesky.appPassword || bsStatus === "testing"}>
+                <StatusBadge status={bsStatus} />
+                {bsStatus === "idle" && "Test Post"}{bsStatus === "testing" && "Posting..."}{bsStatus === "ok" && "Sent!"}{bsStatus === "fail" && "Failed"}
+              </Button>
+              <Button variant="ghost" size="sm" asChild>
+                <a href="https://bsky.app/settings" target="_blank" rel="noopener noreferrer" className="gap-1.5">
+                  <ExternalLink className="h-3.5 w-3.5" /> Bluesky Settings
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
       {/* Google News (auto, no config) */}
       <Card>
         <CardHeader className="pb-3">
@@ -544,8 +669,11 @@ export default function AdminChannelConfig() {
               { n: 2, text: "Facebook Page post created via Graph API (if enabled)" },
               { n: 3, text: "Instagram image post created via Graph API (if enabled + cover image)" },
               { n: 4, text: "WhatsApp group message sent via your chosen provider (if enabled)" },
-              { n: 5, text: "Google News sitemap ping triggered automatically" },
-              { n: 6, text: "Zapier outbound trigger fires (if configured in Zapier tab)" },
+              { n: 5, text: "Tweet posted to Twitter/X (if enabled — requires paid API plan)" },
+              { n: 6, text: "Post published to Bluesky via AT Protocol (if enabled — free)" },
+              { n: 7, text: "Google News sitemap ping triggered automatically" },
+              { n: 8, text: "Zapier outbound trigger fires (if configured in Zapier tab)" },
+              { n: 9, text: "RSS feed at /api/rss.xml updated — OpenClaw newsletter reads from here" },
             ].map(({ n, text }) => (
               <li key={n} className="flex items-start gap-3 text-sm">
                 <span className="bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs shrink-0 mt-0.5 font-bold">{n}</span>
@@ -553,6 +681,39 @@ export default function AdminChannelConfig() {
               </li>
             ))}
           </ol>
+        </CardContent>
+      </Card>
+      {/* OpenClaw RSS / Newsletter */}
+      <Card className="border-violet-500/30">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-3">
+            <div className="bg-violet-600 text-white rounded-lg p-2 w-9 h-9 flex items-center justify-center text-base">🦀</div>
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                OpenClaw RSS Feed
+                <Badge className="text-[10px] bg-violet-100 text-violet-700">Auto-enabled</Badge>
+              </CardTitle>
+              <CardDescription className="text-xs">Live RSS feed of all published articles — connect to OpenClaw newsletter, Zapier, and more</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center gap-2 bg-muted rounded-md px-3 py-2">
+            <code className="text-xs flex-1 text-muted-foreground">https://trichyinsight.online/api/rss.xml</code>
+            <Button variant="ghost" size="sm" className="h-7 px-2"
+              onClick={() => copyText("https://trichyinsight.online/api/rss.xml", "rss-url")}>
+              {copiedKey === "rss-url" ? <CheckCircle2 className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+            </Button>
+          </div>
+          <div className="text-xs text-muted-foreground space-y-2">
+            <p className="font-medium text-foreground">Connect to OpenClaw:</p>
+            <ol className="list-decimal list-inside space-y-1 text-[11px]">
+              <li>Install the <strong>newsletter-curator</strong> or <strong>rss-monitor</strong> skill in OpenClaw</li>
+              <li>Set the RSS source URL to the feed URL above</li>
+              <li>OpenClaw reads new articles → drafts weekly newsletter → sends to subscribers</li>
+              <li>Use the OpenClaw Twitter skill (TweetClaw) to post from this feed automatically</li>
+            </ol>
+          </div>
         </CardContent>
       </Card>
     </div>

@@ -23,6 +23,9 @@ artifacts-monorepo/
 ├── artifacts/              # Deployable applications
 │   ├── api-server/         # Express API server
 │   └── trichy-insight/     # Trichy Insight Tamil news portal (migrated from Lovable)
+│       # Channels: Facebook, Instagram, WhatsApp, Twitter/X, Bluesky
+│       # Aggregator: Tamil RSS feeds → draft articles
+│       # RSS feed: /api/rss.xml (OpenClaw newsletter integration)
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks

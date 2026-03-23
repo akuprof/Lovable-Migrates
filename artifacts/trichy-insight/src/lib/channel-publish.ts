@@ -27,10 +27,27 @@ export interface WhatsAppChannelConfig {
   apiUrl: string;
 }
 
+export interface TwitterChannelConfig {
+  enabled: boolean;
+  apiKey: string;
+  apiSecret: string;
+  accessToken: string;
+  accessTokenSecret: string;
+  bearerToken: string;
+}
+
+export interface BlueskyChannelConfig {
+  enabled: boolean;
+  handle: string;
+  appPassword: string;
+}
+
 export interface DirectChannelSettings {
   facebook: FacebookChannelConfig;
   instagram: InstagramChannelConfig;
   whatsapp: WhatsAppChannelConfig;
+  twitter: TwitterChannelConfig;
+  bluesky: BlueskyChannelConfig;
 }
 
 export const defaultDirectChannels = (): DirectChannelSettings => ({
@@ -46,12 +63,16 @@ export const defaultDirectChannels = (): DirectChannelSettings => ({
     wabaToken: "",
     apiUrl: "",
   },
+  twitter: { enabled: false, apiKey: "", apiSecret: "", accessToken: "", accessTokenSecret: "", bearerToken: "" },
+  bluesky: { enabled: false, handle: "", appPassword: "" },
 });
 
 const mergeWithDefaults = (raw: Partial<DirectChannelSettings>): DirectChannelSettings => ({
   facebook: { ...defaultDirectChannels().facebook, ...raw.facebook },
   instagram: { ...defaultDirectChannels().instagram, ...raw.instagram },
   whatsapp: { ...defaultDirectChannels().whatsapp, ...raw.whatsapp },
+  twitter: { ...defaultDirectChannels().twitter, ...raw.twitter },
+  bluesky: { ...defaultDirectChannels().bluesky, ...raw.bluesky },
 });
 
 // ── Sync localStorage helpers (used as cache) ────────────────────
@@ -110,12 +131,19 @@ export const publishToDirectChannels = async (postId: string): Promise<{
   facebook: { success: boolean; error?: string } | null;
   instagram: { success: boolean; error?: string } | null;
   whatsapp: { success: boolean; error?: string } | null;
+  twitter: { success: boolean; error?: string } | null;
+  bluesky: { success: boolean; error?: string } | null;
 }> => {
   const channels = loadDirectChannels();
-  const hasAny = channels.facebook.enabled || channels.instagram.enabled || channels.whatsapp.enabled;
+  const hasAny =
+    channels.facebook.enabled ||
+    channels.instagram.enabled ||
+    channels.whatsapp.enabled ||
+    channels.twitter.enabled ||
+    channels.bluesky.enabled;
 
   if (!hasAny) {
-    return { facebook: null, instagram: null, whatsapp: null };
+    return { facebook: null, instagram: null, whatsapp: null, twitter: null, bluesky: null };
   }
 
   const { data: post, error: postError } = await supabase
@@ -126,7 +154,7 @@ export const publishToDirectChannels = async (postId: string): Promise<{
 
   if (postError || !post) {
     const err = { success: false, error: "Post not found" };
-    return { facebook: err, instagram: err, whatsapp: err };
+    return { facebook: err, instagram: err, whatsapp: err, twitter: err, bluesky: err };
   }
 
   const siteUrl = window.location.origin + import.meta.env.BASE_URL;
@@ -137,6 +165,8 @@ export const publishToDirectChannels = async (postId: string): Promise<{
     ...(channels.facebook.enabled ? { facebook: channels.facebook } : {}),
     ...(channels.instagram.enabled ? { instagram: channels.instagram } : {}),
     ...(channels.whatsapp.enabled ? { whatsapp: channels.whatsapp } : {}),
+    ...(channels.twitter.enabled ? { twitter: channels.twitter } : {}),
+    ...(channels.bluesky.enabled ? { bluesky: channels.bluesky } : {}),
   };
 
   const res = await fetch(`${API_BASE}/social/publish`, {
@@ -147,7 +177,7 @@ export const publishToDirectChannels = async (postId: string): Promise<{
 
   if (!res.ok) {
     const err = { success: false, error: `Server error ${res.status}` };
-    return { facebook: err, instagram: err, whatsapp: err };
+    return { facebook: err, instagram: err, whatsapp: err, twitter: err, bluesky: err };
   }
 
   const result = await res.json() as {
@@ -155,6 +185,8 @@ export const publishToDirectChannels = async (postId: string): Promise<{
       facebook?: { success: boolean; error?: string } | null;
       instagram?: { success: boolean; error?: string } | null;
       whatsapp?: { success: boolean; error?: string } | null;
+      twitter?: { success: boolean; error?: string } | null;
+      bluesky?: { success: boolean; error?: string } | null;
     };
   };
 
@@ -162,11 +194,13 @@ export const publishToDirectChannels = async (postId: string): Promise<{
     facebook: result.results.facebook ?? null,
     instagram: result.results.instagram ?? null,
     whatsapp: result.results.whatsapp ?? null,
+    twitter: result.results.twitter ?? null,
+    bluesky: result.results.bluesky ?? null,
   };
 };
 
 export const testChannel = async (
-  channel: "facebook" | "instagram" | "whatsapp",
+  channel: "facebook" | "instagram" | "whatsapp" | "twitter" | "bluesky",
   config: DirectChannelSettings
 ): Promise<{ success: boolean; error?: string }> => {
   const res = await fetch(`${API_BASE}/social/test/${channel}`, {
@@ -177,6 +211,8 @@ export const testChannel = async (
       facebook: config.facebook,
       instagram: config.instagram,
       whatsapp: config.whatsapp,
+      twitter: config.twitter,
+      bluesky: config.bluesky,
     }),
   });
 

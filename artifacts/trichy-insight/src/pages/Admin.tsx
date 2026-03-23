@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
   BarChart3, Calendar, Globe, Layers, LogOut, Pencil, Plus,
-  Settings, Sparkles, Trash2, Zap,
+  Rss, Settings, Sparkles, Trash2, Zap,
 } from "lucide-react";
 import AdminZapierPanel from "@/components/admin/AdminZapierPanel";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import AdminAIAssistant from "@/components/admin/AdminAIAssistant";
 import AdminNewsChatComposer from "@/components/admin/AdminNewsChatComposer";
 import AdminSEOPanel from "@/components/admin/AdminSEOPanel";
 import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
+import AdminNewsAggregator from "@/components/admin/AdminNewsAggregator";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
@@ -591,6 +592,9 @@ const Admin = () => {
             <TabsTrigger value="channels" className="gap-1.5">
               <Globe className="h-4 w-4" /> Channels
             </TabsTrigger>
+            <TabsTrigger value="aggregator" className="gap-1.5">
+              <Rss className="h-4 w-4" /> Aggregator
+            </TabsTrigger>
             <TabsTrigger value="zapier" className="gap-1.5">
               <Zap className="h-4 w-4" /> Zapier
             </TabsTrigger>
@@ -945,6 +949,11 @@ const Admin = () => {
           {/* ─── CHANNELS ────────────────────────────────── */}
           <TabsContent value="channels">
             <AdminChannelConfig />
+          </TabsContent>
+
+          {/* ─── AGGREGATOR ──────────────────────────────── */}
+          <TabsContent value="aggregator">
+            <AdminNewsAggregator />
           </TabsContent>
 
           {/* ─── ZAPIER ──────────────────────────────────── */}
