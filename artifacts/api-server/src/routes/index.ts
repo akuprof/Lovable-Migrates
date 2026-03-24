@@ -4,6 +4,7 @@ import postsRouter from "./posts";
 import zapierRouter from "./zapier";
 import socialRouter from "./social";
 import instagramRouter from "./instagram";
+import facebookRouter from "./facebook";
 import rssRouter from "./rss";
 import aggregatorRouter from "./aggregator";
 
@@ -14,6 +15,7 @@ router.use(postsRouter);
 router.use(zapierRouter);
 router.use(socialRouter);
 router.use(instagramRouter);
+router.use(facebookRouter);
 router.use(rssRouter);
 router.use(aggregatorRouter);
 

@@ -183,52 +183,96 @@ const Admin = () => {
     void fetchAdminState(user.id);
   }, [authLoading, user?.id]);
 
-  // Instagram OAuth callback — detect ?code= redirect from Meta and exchange for token
+  // Meta OAuth callback — handles both Instagram and Facebook ?code= redirects
+  // Distinguished by ?state=facebook_oauth (Facebook) vs no state / other (Instagram)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     if (!code) return;
 
-    // Remove code from URL immediately so it can't be replayed
-    const cleanUrl = window.location.pathname;
-    window.history.replaceState({}, "", cleanUrl);
+    const state = params.get("state") ?? "";
+    const isFacebook = state === "facebook_oauth";
 
+    // Remove code from URL immediately so it can't be replayed
+    window.history.replaceState({}, "", window.location.pathname);
     setActiveTab("channels");
-    toast({ title: "Instagram அங்கீகரிக்கிறது...", description: "Access token பெறுகிறோம்" });
 
     const API_BASE = import.meta.env.VITE_API_URL as string | undefined ?? "/api";
 
-    fetch(`${API_BASE}/instagram/oauth?code=${encodeURIComponent(code)}`)
-      .then((r) => r.json())
-      .then((data: { access_token?: string; ig_user_id?: string; expires_in?: number; error?: string }) => {
-        if (data.error || !data.access_token) {
+    if (isFacebook) {
+      // ── Facebook Page OAuth ──────────────────────────────────
+      toast({ title: "Facebook அங்கீகரிக்கிறது...", description: "Page access token பெறுகிறோம்" });
+
+      fetch(`${API_BASE}/facebook/oauth?code=${encodeURIComponent(code)}`)
+        .then((r) => r.json())
+        .then((data: {
+          page_id?: string; page_name?: string; page_access_token?: string;
+          pages?: Array<{ id: string; name: string; access_token: string }>;
+          expires_in?: number; error?: string;
+        }) => {
+          if (data.error || !data.page_access_token) {
+            toast({
+              title: "Facebook token தோல்வி",
+              description: data.error ?? "No pages found or access denied",
+              variant: "destructive",
+            });
+            return;
+          }
+
+          const channels = loadDirectChannels();
+          channels.facebook.enabled = true;
+          channels.facebook.pageId = data.page_id ?? channels.facebook.pageId;
+          channels.facebook.accessToken = data.page_access_token;
+          void saveDirectChannelsToDB(channels);
+
           toast({
-            title: "Instagram token தோல்வி",
-            description: data.error ?? "Unknown error",
+            title: "Facebook Page இணைக்கப்பட்டது!",
+            description: `${data.page_name ?? "Page"} — Page token saved. Channels tab-ல் சேமிக்கவும்.`,
+          });
+        })
+        .catch((err: unknown) => {
+          toast({
+            title: "Facebook OAuth பிழை",
+            description: String(err),
             variant: "destructive",
           });
-          return;
-        }
-
-        const channels = loadDirectChannels();
-        channels.instagram.enabled = true;
-        channels.instagram.accessToken = data.access_token;
-        if (data.ig_user_id) channels.instagram.igUserId = data.ig_user_id;
-        void saveDirectChannelsToDB(channels);
-
-        const expiryDays = data.expires_in ? Math.round(data.expires_in / 86400) : 60;
-        toast({
-          title: "Instagram இணைக்கப்பட்டது!",
-          description: `Long-lived token saved — ${expiryDays} நாட்கள் செல்லுபடியாகும். Channels tab-ல் சேமிக்கவும்.`,
         });
-      })
-      .catch((err: unknown) => {
-        toast({
-          title: "Instagram OAuth பிழை",
-          description: String(err),
-          variant: "destructive",
+    } else {
+      // ── Instagram OAuth ──────────────────────────────────────
+      toast({ title: "Instagram அங்கீகரிக்கிறது...", description: "Access token பெறுகிறோம்" });
+
+      fetch(`${API_BASE}/instagram/oauth?code=${encodeURIComponent(code)}`)
+        .then((r) => r.json())
+        .then((data: { access_token?: string; ig_user_id?: string; expires_in?: number; error?: string }) => {
+          if (data.error || !data.access_token) {
+            toast({
+              title: "Instagram token தோல்வி",
+              description: data.error ?? "Unknown error",
+              variant: "destructive",
+            });
+            return;
+          }
+
+          const channels = loadDirectChannels();
+          channels.instagram.enabled = true;
+          channels.instagram.accessToken = data.access_token;
+          if (data.ig_user_id) channels.instagram.igUserId = data.ig_user_id;
+          void saveDirectChannelsToDB(channels);
+
+          const expiryDays = data.expires_in ? Math.round(data.expires_in / 86400) : 60;
+          toast({
+            title: "Instagram இணைக்கப்பட்டது!",
+            description: `Long-lived token saved — ${expiryDays} நாட்கள் செல்லுபடியாகும். Channels tab-ல் சேமிக்கவும்.`,
+          });
+        })
+        .catch((err: unknown) => {
+          toast({
+            title: "Instagram OAuth பிழை",
+            description: String(err),
+            variant: "destructive",
+          });
         });
-      });
+    }
   }, []);
 
   const resetForm = () => { setForm(emptyForm); setEditingId(null); };

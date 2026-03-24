@@ -280,32 +280,82 @@ export default function AdminChannelConfig() {
         </CardHeader>
 
         {channels.facebook.enabled && (
-          <CardContent className="space-y-3 pt-0">
-            <div className="bg-blue-50 dark:bg-blue-950/20 rounded p-3 text-xs text-blue-700 dark:text-blue-300 space-y-1">
-              <p className="font-medium">Setup steps:</p>
-              <ol className="list-decimal list-inside space-y-0.5 text-[11px]">
-                <li>Go to <a href="https://developers.facebook.com" target="_blank" rel="noopener noreferrer" className="underline">Meta for Developers</a> → Your App → Graph API Explorer</li>
-                <li>Select your Page → generate a <strong>long-lived Page Access Token</strong></li>
-                <li>Grant permissions: <code>pages_manage_posts</code>, <code>pages_read_engagement</code></li>
-              </ol>
+          <CardContent className="space-y-5 pt-0">
+
+            {/* Step 1 — OAuth Login */}
+            <div className="border border-border rounded-lg overflow-hidden">
+              <div className="bg-muted/50 px-4 py-2.5 border-b border-border flex items-center gap-2">
+                <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">1</span>
+                <span className="text-sm font-medium">Connect via Facebook Login</span>
+              </div>
+              <div className="p-4 space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Click the button below — Facebook will ask for permission to manage your Page. After you approve, you'll be redirected back here and the <strong>Page ID + token will be saved automatically</strong>.
+                </p>
+
+                {channels.facebook.accessToken && channels.facebook.pageId ? (
+                  <div className="flex items-center gap-3 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 rounded-lg px-4 py-3">
+                    <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-green-700 dark:text-green-300">Facebook Page இணைக்கப்பட்டது!</p>
+                      <p className="text-xs text-green-600 dark:text-green-400 truncate">Page ID: {channels.facebook.pageId}</p>
+                    </div>
+                    <a
+                      href={`https://www.facebook.com/dialog/oauth?client_id=1976213376265645&redirect_uri=${encodeURIComponent("https://trichyinsight.online/admin")}&scope=pages_manage_posts%2Cpages_read_engagement%2Cpages_show_list&response_type=code&state=facebook_oauth`}
+                      className="text-xs text-blue-600 underline shrink-0"
+                    >
+                      மீண்டும் இணை
+                    </a>
+                  </div>
+                ) : (
+                  <a
+                    href={`https://www.facebook.com/dialog/oauth?client_id=1976213376265645&redirect_uri=${encodeURIComponent("https://trichyinsight.online/admin")}&scope=pages_manage_posts%2Cpages_read_engagement%2Cpages_show_list&response_type=code&state=facebook_oauth`}
+                    className="flex items-center justify-center gap-2 w-full rounded-lg py-2.5 px-4 text-sm font-semibold text-white bg-[#1877F2] hover:bg-[#166FE5] transition-colors"
+                  >
+                    <Facebook className="h-4 w-4" />
+                    Connect with Facebook Page
+                  </a>
+                )}
+
+                <div className="flex items-start gap-2 bg-muted/50 rounded p-2.5">
+                  <div className="mt-0.5 text-amber-500 shrink-0">⚠</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Requires <strong>FACEBOOK_APP_SECRET</strong> (or INSTAGRAM_APP_SECRET) in Replit Secrets. The redirect goes back to <code className="text-[10px] bg-muted px-1 rounded">trichyinsight.online/admin</code> — must be listed as a valid OAuth redirect URI in your Meta App settings.
+                  </p>
+                </div>
+              </div>
             </div>
-            <FieldRow label="Facebook Page ID" id="fb-page-id" value={channels.facebook.pageId}
-              onChange={(v) => updateFB("pageId", v)} placeholder="123456789012345"
-              hint="Found in About → Page Transparency section of your Facebook Page" />
-            <FieldRow label="Page Access Token" id="fb-token" value={channels.facebook.accessToken}
-              type="password" onChange={(v) => updateFB("accessToken", v)}
-              placeholder="EAAxxxxxx..." hint="Long-lived token from Graph API Explorer" />
-            <div className="flex gap-2 pt-1">
-              <Button variant="outline" size="sm" onClick={() => void handleTest("facebook")} disabled={!channels.facebook.pageId || !channels.facebook.accessToken || fbStatus === "testing"}>
-                <StatusBadge status={fbStatus} />
-                {fbStatus === "idle" && "Test Post"}{fbStatus === "testing" && "Testing..."}{fbStatus === "ok" && "Sent!"}{fbStatus === "fail" && "Failed"}
-              </Button>
-              <Button variant="ghost" size="sm" asChild>
-                <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener noreferrer" className="gap-1.5">
-                  <ExternalLink className="h-3.5 w-3.5" /> Graph API Explorer
-                </a>
-              </Button>
+
+            {/* Step 2 — Manual fields */}
+            <div className="border border-border rounded-lg overflow-hidden">
+              <div className="bg-muted/50 px-4 py-2.5 border-b border-border flex items-center gap-2">
+                <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">2</span>
+                <span className="text-sm font-medium">Or Enter Credentials Manually</span>
+              </div>
+              <div className="p-4 space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Alternatively, get your token from <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Graph API Explorer</a> and paste it here.
+                </p>
+                <FieldRow label="Facebook Page ID" id="fb-page-id" value={channels.facebook.pageId}
+                  onChange={(v) => updateFB("pageId", v)} placeholder="123456789012345"
+                  hint="Found in your Page's About → Page Transparency section" />
+                <FieldRow label="Page Access Token" id="fb-token" value={channels.facebook.accessToken}
+                  type="password" onChange={(v) => updateFB("accessToken", v)}
+                  placeholder="EAAxxxxxx..." hint="Long-lived Page token — requires pages_manage_posts permission" />
+                <div className="flex gap-2 pt-1">
+                  <Button variant="outline" size="sm" onClick={() => void handleTest("facebook")} disabled={!channels.facebook.pageId || !channels.facebook.accessToken || fbStatus === "testing"}>
+                    <StatusBadge status={fbStatus} />
+                    {fbStatus === "idle" && "Test Post"}{fbStatus === "testing" && "Testing..."}{fbStatus === "ok" && "Sent!"}{fbStatus === "fail" && "Failed"}
+                  </Button>
+                  <Button variant="ghost" size="sm" asChild>
+                    <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener noreferrer" className="gap-1.5">
+                      <ExternalLink className="h-3.5 w-3.5" /> Graph API Explorer
+                    </a>
+                  </Button>
+                </div>
+              </div>
             </div>
+
           </CardContent>
         )}
       </Card>
