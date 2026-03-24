@@ -1,0 +1,452 @@
+import { useEffect, useState } from "react";
+import { Plus, Trash2, Eye, MousePointerClick, ToggleLeft, ToggleRight, Copy, ExternalLink, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+
+const SETUP_SQL = `-- Run this in your Supabase SQL Editor:
+create table if not exists public.ads (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  slot text not null,
+  type text not null default 'image',
+  client_name text,
+  image_url text,
+  link_url text,
+  html_code text,
+  is_active boolean not null default true,
+  priority int not null default 0,
+  start_date timestamptz,
+  end_date timestamptz,
+  impression_count int not null default 0,
+  click_count int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.ads enable row level security;
+create policy "Anyone can read active ads" on public.ads for select using (is_active = true);
+create policy "Authenticated can manage ads" on public.ads for all using (auth.role() = 'authenticated');`;
+
+const AD_SLOTS = [
+  { value: "homepage_banner",  label: "முகப்பு — மேல் பேனர்" },
+  { value: "homepage_mid",     label: "முகப்பு — நடுவில்" },
+  { value: "homepage_bottom",  label: "முகப்பு — கீழே" },
+  { value: "article_top",      label: "கட்டுரை — மேல்" },
+  { value: "article_bottom",   label: "கட்டுரை — கீழே" },
+  { value: "sidebar",          label: "பக்கப்பட்டி" },
+];
+
+const AD_TYPES = [
+  { value: "image", label: "படம் + இணைப்பு" },
+  { value: "html",  label: "HTML / Embed Code" },
+];
+
+type Ad = {
+  id: string;
+  title: string;
+  slot: string;
+  type: string;
+  client_name: string | null;
+  image_url: string | null;
+  link_url: string | null;
+  html_code: string | null;
+  is_active: boolean;
+  priority: number;
+  start_date: string | null;
+  end_date: string | null;
+  impression_count: number;
+  click_count: number;
+  created_at: string;
+};
+
+const emptyForm = {
+  title: "",
+  slot: "homepage_banner",
+  type: "image",
+  client_name: "",
+  image_url: "",
+  link_url: "",
+  html_code: "",
+  is_active: true,
+  priority: 0,
+  start_date: "",
+  end_date: "",
+};
+
+const AdminAdManager = () => {
+  const { toast } = useToast();
+  const [ads, setAds] = useState<Ad[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tableExists, setTableExists] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [sqlCopied, setSqlCopied] = useState(false);
+
+  const fetchAds = async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("ads" as never)
+      .select("*")
+      .order("priority", { ascending: false })
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      if (error.code === "42P01" || error.message?.includes("does not exist")) {
+        setTableExists(false);
+      } else {
+        toast({ title: "பிழை", description: error.message, variant: "destructive" });
+      }
+      setLoading(false);
+      return;
+    }
+    setTableExists(true);
+    setAds((data as Ad[]) || []);
+    setLoading(false);
+  };
+
+  useEffect(() => { void fetchAds(); }, []);
+
+  const f = (key: keyof typeof form, val: string | boolean | number) =>
+    setForm((prev) => ({ ...prev, [key]: val }));
+
+  const resetForm = () => { setForm(emptyForm); setEditId(null); setShowForm(false); };
+
+  const startEdit = (ad: Ad) => {
+    setForm({
+      title: ad.title,
+      slot: ad.slot,
+      type: ad.type,
+      client_name: ad.client_name || "",
+      image_url: ad.image_url || "",
+      link_url: ad.link_url || "",
+      html_code: ad.html_code || "",
+      is_active: ad.is_active,
+      priority: ad.priority,
+      start_date: ad.start_date ? ad.start_date.slice(0, 10) : "",
+      end_date: ad.end_date ? ad.end_date.slice(0, 10) : "",
+    });
+    setEditId(ad.id);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSave = async () => {
+    if (!form.title.trim()) { toast({ title: "தலைப்பு தேவை", variant: "destructive" }); return; }
+    if (form.type === "image" && !form.image_url.trim()) { toast({ title: "படத்தின் URL தேவை", variant: "destructive" }); return; }
+    if (form.type === "html" && !form.html_code.trim()) { toast({ title: "HTML code தேவை", variant: "destructive" }); return; }
+
+    setSaving(true);
+    const payload = {
+      title: form.title.trim(),
+      slot: form.slot,
+      type: form.type,
+      client_name: form.client_name.trim() || null,
+      image_url: form.type === "image" ? form.image_url.trim() : null,
+      link_url: form.link_url.trim() || null,
+      html_code: form.type === "html" ? form.html_code.trim() : null,
+      is_active: form.is_active,
+      priority: Number(form.priority),
+      start_date: form.start_date || null,
+      end_date: form.end_date || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = editId
+      ? await supabase.from("ads" as never).update(payload as never).eq("id", editId)
+      : await supabase.from("ads" as never).insert(payload as never);
+
+    if (error) {
+      toast({ title: "சேமிக்க முடியவில்லை", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: editId ? "விளம்பரம் புதுப்பிக்கப்பட்டது" : "விளம்பரம் சேர்க்கப்பட்டது" });
+      resetForm();
+      void fetchAds();
+    }
+    setSaving(false);
+  };
+
+  const handleToggle = async (ad: Ad) => {
+    const { error } = await supabase
+      .from("ads" as never)
+      .update({ is_active: !ad.is_active, updated_at: new Date().toISOString() } as never)
+      .eq("id", ad.id);
+    if (error) { toast({ title: "பிழை", description: error.message, variant: "destructive" }); return; }
+    setAds((prev) => prev.map((a) => a.id === ad.id ? { ...a, is_active: !a.is_active } : a));
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("இந்த விளம்பரத்தை நீக்கவா?")) return;
+    const { error } = await supabase.from("ads" as never).delete().eq("id", id);
+    if (error) { toast({ title: "நீக்க முடியவில்லை", description: error.message, variant: "destructive" }); return; }
+    toast({ title: "நீக்கப்பட்டது" });
+    setAds((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const copySQL = async () => {
+    await navigator.clipboard.writeText(SETUP_SQL);
+    setSqlCopied(true);
+    setTimeout(() => setSqlCopied(false), 2000);
+  };
+
+  const slotLabel = (slot: string) => AD_SLOTS.find((s) => s.value === slot)?.label ?? slot;
+
+  if (!tableExists) {
+    return (
+      <div className="space-y-4">
+        <Card className="border-yellow-500/30 bg-yellow-500/5">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-yellow-600">
+              <AlertCircle className="h-5 w-5" /> Database அமைவு தேவை
+            </CardTitle>
+            <CardDescription>
+              விளம்பரங்களை நிர்வகிக்க Supabase-ல் ஒரு table உருவாக்க வேண்டும்.
+              கீழே உள்ள SQL-ஐ Supabase Dashboard → SQL Editor-ல் ஒட்டி Run செய்யவும்.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <pre className="text-xs bg-muted rounded p-3 overflow-x-auto whitespace-pre-wrap border border-border">
+              {SETUP_SQL}
+            </pre>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={copySQL}>
+                <Copy className="h-3.5 w-3.5 mr-1" /> {sqlCopied ? "நகலெடுக்கப்பட்டது!" : "SQL நகலெடு"}
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <a href="https://supabase.com/dashboard" target="_blank" rel="noreferrer">
+                  <ExternalLink className="h-3.5 w-3.5 mr-1" /> Supabase திற
+                </a>
+              </Button>
+              <Button size="sm" onClick={() => void fetchAds()}>மீண்டும் சோதி</Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Stats row */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Card>
+          <CardHeader className="pb-2 pt-4 px-4">
+            <CardDescription className="text-xs">மொத்த விளம்பரங்கள்</CardDescription>
+            <CardTitle className="text-2xl">{ads.length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2 pt-4 px-4">
+            <CardDescription className="text-xs">செயலில் உள்ளவை</CardDescription>
+            <CardTitle className="text-2xl text-green-600">{ads.filter((a) => a.is_active).length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2 pt-4 px-4">
+            <CardDescription className="text-xs flex items-center gap-1"><Eye className="h-3 w-3" /> மொத்த views</CardDescription>
+            <CardTitle className="text-2xl">{ads.reduce((s, a) => s + (a.impression_count || 0), 0).toLocaleString()}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2 pt-4 px-4">
+            <CardDescription className="text-xs flex items-center gap-1"><MousePointerClick className="h-3 w-3" /> மொத்த clicks</CardDescription>
+            <CardTitle className="text-2xl">{ads.reduce((s, a) => s + (a.click_count || 0), 0).toLocaleString()}</CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      {/* Create / Edit form */}
+      {showForm && (
+        <Card className="border-primary/30">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">{editId ? "விளம்பரம் திருத்து" : "புதிய விளம்பரம் சேர்"}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label>தலைப்பு (உள் பெயர்) *</Label>
+                <Input value={form.title} onChange={(e) => f("title", e.target.value)} placeholder="e.g. Hero Banner – March 2025" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>விளம்பரதாரர் பெயர்</Label>
+                <Input value={form.client_name} onChange={(e) => f("client_name", e.target.value)} placeholder="e.g. Trichy Mall" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <Label>இடம் (Slot) *</Label>
+                <Select value={form.slot} onValueChange={(v) => f("slot", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {AD_SLOTS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>வகை *</Label>
+                <Select value={form.type} onValueChange={(v) => f("type", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {AD_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>முன்னுரிமை (0–100)</Label>
+                <Input type="number" value={form.priority} onChange={(e) => f("priority", Number(e.target.value))} min={0} max={100} />
+              </div>
+            </div>
+
+            {form.type === "image" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label>படத்தின் URL *</Label>
+                  <Input value={form.image_url} onChange={(e) => f("image_url", e.target.value)} placeholder="https://..." />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>இணைப்பு URL (Click URL)</Label>
+                  <Input value={form.link_url} onChange={(e) => f("link_url", e.target.value)} placeholder="https://..." />
+                </div>
+              </div>
+            )}
+
+            {form.type === "image" && form.image_url && (
+              <img src={form.image_url} alt="Preview" className="max-h-40 rounded border border-border object-contain" />
+            )}
+
+            {form.type === "html" && (
+              <div className="space-y-1.5">
+                <Label>HTML / Embed Code *</Label>
+                <Textarea
+                  rows={5}
+                  value={form.html_code}
+                  onChange={(e) => f("html_code", e.target.value)}
+                  placeholder="<script>...</script> அல்லது <ins class='adsbygoogle' ...>"
+                  className="font-mono text-xs"
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label>தொடக்க தேதி</Label>
+                <Input type="date" value={form.start_date} onChange={(e) => f("start_date", e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>முடிவு தேதி</Label>
+                <Input type="date" value={form.end_date} onChange={(e) => f("end_date", e.target.value)} />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Switch checked={form.is_active} onCheckedChange={(v) => f("is_active", v)} id="ad-active" />
+              <Label htmlFor="ad-active">உடனே செயல்படுத்து</Label>
+            </div>
+
+            <div className="flex gap-2">
+              <Button onClick={() => void handleSave()} disabled={saving}>
+                {saving ? "சேமிக்கிறது..." : editId ? "புதுப்பி" : "சேர்"}
+              </Button>
+              <Button variant="outline" onClick={resetForm}>ரத்து</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Add button */}
+      {!showForm && (
+        <Button onClick={() => setShowForm(true)} className="gap-1.5">
+          <Plus className="h-4 w-4" /> புதிய விளம்பரம்
+        </Button>
+      )}
+
+      {/* Ads list */}
+      {loading ? (
+        <div className="text-sm text-muted-foreground">ஏற்றுகிறது...</div>
+      ) : ads.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="py-12 text-center text-muted-foreground">
+            <p className="text-sm">விளம்பரங்கள் இல்லை. மேலே "புதிய விளம்பரம்" கிளிக் செய்யவும்.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-2">
+          {ads.map((ad) => (
+            <Card key={ad.id} className={`border ${!ad.is_active ? "opacity-60" : ""}`}>
+              <CardContent className="flex flex-col sm:flex-row sm:items-center gap-3 py-3 px-4">
+                {/* Thumbnail */}
+                {ad.type === "image" && ad.image_url && (
+                  <img src={ad.image_url} alt={ad.title} className="w-20 h-14 object-cover rounded border border-border shrink-0" />
+                )}
+                {ad.type === "html" && (
+                  <div className="w-20 h-14 bg-muted rounded border border-border flex items-center justify-center shrink-0">
+                    <span className="text-[10px] text-muted-foreground font-mono">HTML</span>
+                  </div>
+                )}
+
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span className="font-medium text-sm truncate">{ad.title}</span>
+                    <Badge variant={ad.is_active ? "default" : "secondary"} className="text-[10px] px-1.5 py-0">
+                      {ad.is_active ? "Active" : "Paused"}
+                    </Badge>
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">{slotLabel(ad.slot)}</Badge>
+                  </div>
+                  {ad.client_name && (
+                    <p className="text-xs text-muted-foreground truncate">{ad.client_name}</p>
+                  )}
+                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-0.5"><Eye className="h-3 w-3" /> {(ad.impression_count || 0).toLocaleString()}</span>
+                    <span className="flex items-center gap-0.5"><MousePointerClick className="h-3 w-3" /> {(ad.click_count || 0).toLocaleString()}</span>
+                    {ad.impression_count > 0 && (
+                      <span>CTR: {((ad.click_count / ad.impression_count) * 100).toFixed(1)}%</span>
+                    )}
+                    {ad.end_date && <span>வரை: {new Date(ad.end_date).toLocaleDateString("ta-IN")}</span>}
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button size="sm" variant="ghost" onClick={() => handleToggle(ad)} title={ad.is_active ? "நிறுத்து" : "தொடங்கு"}>
+                    {ad.is_active ? <ToggleRight className="h-4 w-4 text-green-600" /> : <ToggleLeft className="h-4 w-4" />}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => startEdit(ad)}>திருத்து</Button>
+                  <Button size="sm" variant="ghost" onClick={() => void handleDelete(ad.id)}>
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Slot guide */}
+      <Card className="border-dashed">
+        <CardHeader className="pb-2 pt-4">
+          <CardTitle className="text-sm">விளம்பர இடங்கள் வழிகாட்டி</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {AD_SLOTS.map((s) => (
+            <div key={s.value} className="flex items-center gap-2 text-xs">
+              <Badge variant="outline" className="font-mono text-[10px]">{s.value}</Badge>
+              <span className="text-muted-foreground">{s.label}</span>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default AdminAdManager;
