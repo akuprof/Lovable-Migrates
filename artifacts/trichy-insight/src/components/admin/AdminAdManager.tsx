@@ -154,7 +154,14 @@ const AdminAdManager = () => {
       .order("created_at", { ascending: false });
 
     if (error) {
-      if (error.code === "42P01" || error.message?.includes("does not exist")) {
+      if (
+        error.code === "42P01" ||
+        error.code === "PGRST204" ||
+        error.code === "PGRST200" ||
+        error.message?.includes("does not exist") ||
+        error.message?.includes("schema cache") ||
+        error.message?.includes("Could not find")
+      ) {
         setTableExists(false);
       } else {
         toast({ title: "பிழை", description: error.message, variant: "destructive" });

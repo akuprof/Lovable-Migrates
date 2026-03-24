@@ -8,12 +8,41 @@ type Ad = {
   link_url: string | null;
   html_code: string | null;
   title: string;
+  impression_count: number;
+  click_count: number;
 };
 
 interface AdBannerProps {
   slot: string;
   className?: string;
 }
+
+const TABLE_MISSING_CODES = new Set(["42P01", "PGRST204", "PGRST200"]);
+const isTableMissing = (err: { code?: string; message?: string }) =>
+  TABLE_MISSING_CODES.has(err.code ?? "") ||
+  (err.message ?? "").includes("schema cache") ||
+  (err.message ?? "").includes("Could not find") ||
+  (err.message ?? "").includes("does not exist");
+
+const trackImpression = async (ad: Ad) => {
+  const { error } = await supabase
+    .from("ads" as never)
+    .update({ impression_count: (ad.impression_count || 0) + 1 } as never)
+    .eq("id", ad.id);
+  if (error && !isTableMissing(error)) {
+    console.debug("[AdBanner] impression track failed:", error.message);
+  }
+};
+
+const trackClick = async (ad: Ad) => {
+  const { error } = await supabase
+    .from("ads" as never)
+    .update({ click_count: (ad.click_count || 0) + 1 } as never)
+    .eq("id", ad.id);
+  if (error && !isTableMissing(error)) {
+    console.debug("[AdBanner] click track failed:", error.message);
+  }
+};
 
 const AdBanner = ({ slot, className = "" }: AdBannerProps) => {
   const [ad, setAd] = useState<Ad | null>(null);
@@ -29,7 +58,7 @@ const AdBanner = ({ slot, className = "" }: AdBannerProps) => {
       const now = new Date().toISOString();
       const { data, error } = await supabase
         .from("ads" as never)
-        .select("id, type, image_url, link_url, html_code, title")
+        .select("id, type, image_url, link_url, html_code, title, impression_count, click_count")
         .eq("slot", slot)
         .eq("is_active", true)
         .or(`start_date.is.null,start_date.lte.${now}`)
@@ -37,7 +66,13 @@ const AdBanner = ({ slot, className = "" }: AdBannerProps) => {
         .order("priority", { ascending: false })
         .limit(1);
 
-      if (error || !data || (data as Ad[]).length === 0) return;
+      if (error) {
+        if (!isTableMissing(error)) {
+          console.debug("[AdBanner] fetch failed:", error.message);
+        }
+        return;
+      }
+      if (!data || (data as Ad[]).length === 0) return;
       setAd((data as Ad[])[0]);
       setReady(true);
     };
@@ -48,19 +83,12 @@ const AdBanner = ({ slot, className = "" }: AdBannerProps) => {
   useEffect(() => {
     if (!ad || impressionTracked.current) return;
     impressionTracked.current = true;
-
-    void supabase
-      .from("ads" as never)
-      .update({ impression_count: { increment: 1 } } as never)
-      .eq("id", ad.id);
+    void trackImpression(ad);
   }, [ad]);
 
   const handleClick = () => {
     if (!ad) return;
-    void supabase
-      .from("ads" as never)
-      .update({ click_count: { increment: 1 } } as never)
-      .eq("id", ad.id);
+    void trackClick(ad);
   };
 
   if (!ready || !ad) return null;
