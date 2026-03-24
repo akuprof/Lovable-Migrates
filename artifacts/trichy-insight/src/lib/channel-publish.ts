@@ -114,15 +114,15 @@ export const loadDirectChannelsDB = async (): Promise<DirectChannelSettings> => 
 
 export const saveDirectChannelsToDB = async (settings: DirectChannelSettings): Promise<void> => {
   saveDirectChannels(settings); // always update local cache first
-  try {
-    await supabase
-      .from("channel_settings")
-      .upsert(
-        { id: 1, settings: settings as unknown as Json, updated_at: new Date().toISOString() },
-        { onConflict: "id" }
-      );
-  } catch (e) {
-    console.warn("Failed to save channel settings to DB:", e);
+  const { error } = await supabase
+    .from("channel_settings")
+    .upsert(
+      { id: 1, settings: settings as unknown as Json, updated_at: new Date().toISOString() },
+      { onConflict: "id" }
+    );
+  if (error) {
+    console.error("Failed to save channel settings to DB:", error);
+    throw new Error(error.message);
   }
 };
 

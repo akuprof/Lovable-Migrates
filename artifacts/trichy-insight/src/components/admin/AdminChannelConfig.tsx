@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
-  AlertCircle, CheckCircle2, ChevronDown, ChevronUp,
-  Copy, ExternalLink, Facebook, Globe, Instagram, Loader2,
-  MessageCircle, Save,
+  AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp,
+  Copy, ExternalLink, Facebook, Globe, Instagram, KeyRound, Loader2,
+  MessageCircle, Save, ShieldCheck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -111,6 +111,7 @@ export default function AdminChannelConfig() {
   const { toast } = useToast();
   const [channels, setChannels] = useState<DirectChannelSettings>(() => loadDirectChannels());
   const [dbLoading, setDbLoading] = useState(true);
+  const [dbError, setDbError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [fbStatus, setFbStatus] = useState<TestStatus>("idle");
   const [igStatus, setIgStatus] = useState<TestStatus>("idle");
@@ -119,12 +120,22 @@ export default function AdminChannelConfig() {
   const [bsStatus, setBsStatus] = useState<TestStatus>("idle");
   const [waProviderOpen, setWaProviderOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [serverConfig, setServerConfig] = useState<{
+    instagram: { hasToken: boolean; igUserId: string; tokenPrefix: string };
+  } | null>(null);
 
   useEffect(() => {
-    loadDirectChannelsDB().then((settings) => {
-      setChannels(settings);
-      setDbLoading(false);
-    }).catch(() => setDbLoading(false));
+    loadDirectChannelsDB()
+      .then((settings) => { setChannels(settings); setDbLoading(false); })
+      .catch((err: unknown) => {
+        setDbError(err instanceof Error ? err.message : "Failed to load settings from database");
+        setDbLoading(false);
+      });
+
+    fetch("/api/channels/server-config")
+      .then((r) => r.json())
+      .then((data) => setServerConfig(data as typeof serverConfig))
+      .catch(() => { /* server config is optional */ });
   }, []);
 
   const WEBHOOK_CALLBACK_URL = "https://trichyinsight.online/api/instagram/webhook";
@@ -150,10 +161,17 @@ export default function AdminChannelConfig() {
   };
 
   const handleReset = () => {
+    if (!confirm(
+      "⚠️ Are you sure you want to reset ALL channel settings?\n\n" +
+      "This will permanently delete all access tokens, page IDs, and credentials " +
+      "from the database. You will need to re-enter them manually.\n\n" +
+      "This action cannot be undone."
+    )) return;
     const fresh = defaultDirectChannels();
     setChannels(fresh);
-    void saveDirectChannelsToDB(fresh);
-    toast({ title: "Channel settings reset" });
+    saveDirectChannelsToDB(fresh)
+      .then(() => toast({ title: "Channel settings reset" }))
+      .catch(() => toast({ title: "Reset locally (DB sync failed)", variant: "destructive" }));
   };
 
   const handleTest = async (ch: "facebook" | "instagram" | "whatsapp" | "twitter" | "bluesky") => {
@@ -199,6 +217,20 @@ export default function AdminChannelConfig() {
 
   return (
     <div className="space-y-6">
+      {/* DB error banner */}
+      {dbError && (
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold">Settings could not be loaded from database</p>
+            <p className="text-xs mt-0.5 opacity-80">{dbError}</p>
+            <p className="text-xs mt-1 opacity-80">
+              Showing last locally-saved settings. Re-enter your tokens and click Save to re-sync.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -206,12 +238,22 @@ export default function AdminChannelConfig() {
           <p className="text-muted-foreground text-sm mt-1">
             {dbLoading
               ? <span className="flex items-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" /> Loading settings from database...</span>
-              : <>{enabledCount} channel{enabledCount !== 1 ? "s" : ""} active — settings synced across all devices.</>
+              : dbError
+                ? <span className="flex items-center gap-1.5 text-amber-600"><AlertTriangle className="h-3 w-3" /> Settings loaded from local cache only — database unreachable</span>
+                : <span className="flex items-center gap-1.5 text-green-700"><ShieldCheck className="h-3 w-3" /> {enabledCount} channel{enabledCount !== 1 ? "s" : ""} active — settings synced to database</span>
             }
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleReset} disabled={dbLoading}>Reset</Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleReset}
+            disabled={dbLoading}
+            className="text-destructive hover:text-destructive hover:border-destructive/50"
+          >
+            Reset
+          </Button>
           <Button size="sm" onClick={handleSave} disabled={dbLoading || saving}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {saving ? "Saving..." : "Save Settings"}
@@ -397,6 +439,28 @@ export default function AdminChannelConfig() {
                   placeholder={IG_USER_ID}
                   hint="Your account ID — already set to 17841447727738548"
                 />
+                {/* Server secret status */}
+                {serverConfig?.instagram.hasToken && (
+                  <div className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs ${
+                    channels.instagram.accessToken
+                      ? "bg-green-50 border border-green-200 text-green-700"
+                      : "bg-amber-50 border border-amber-200 text-amber-700"
+                  }`}>
+                    <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                    {channels.instagram.accessToken ? (
+                      <span>
+                        <strong>Token saved in database + Replit secret.</strong> Fully configured.
+                      </span>
+                    ) : (
+                      <div className="flex items-center justify-between w-full gap-2">
+                        <span>
+                          <strong>Replit secret detected</strong> ({serverConfig.instagram.tokenPrefix}) — server can post without a token here.
+                          Enter the token to also save it in the database for full sync.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <FieldRow
                   label="Access Token (from Step 2)"
                   id="ig-token"

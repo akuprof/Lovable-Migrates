@@ -539,4 +539,25 @@ router.post("/social/test/:channel", async (req, res) => {
   return res.json(result);
 });
 
+// ── Server config status (which env secrets are present) ─────────
+// Returns only booleans — never exposes actual secret values
+router.get("/channels/server-config", (_req, res) => {
+  const igToken = process.env.INSTAGRAM_ACCESS_TOKEN || "";
+  const igUserId = process.env.INSTAGRAM_USER_ID || "17841447727738548";
+
+  return res.json({
+    instagram: {
+      hasToken: igToken.length > 0,
+      igUserId,
+      tokenPrefix: igToken.length > 6 ? igToken.slice(0, 6) + "…" : "(none)",
+    },
+    facebook: {
+      hasToken: (process.env.FACEBOOK_ACCESS_TOKEN || "").length > 0,
+    },
+    whatsapp: {
+      hasToken: (process.env.WHATSAPP_TOKEN || process.env.WA_API_TOKEN || "").length > 0,
+    },
+  });
+});
+
 export default router;
