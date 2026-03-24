@@ -62,11 +62,41 @@ function slugify(text: string): string {
     .slice(0, 80) + "-" + Date.now().toString(36);
 }
 
+async function requireAuth(req: import("express").Request, res: import("express").Response): Promise<boolean> {
+  const authHeader = req.headers["authorization"];
+  const configuredSecret = process.env.AGGREGATOR_SECRET;
+
+  if (configuredSecret) {
+    const incomingSecret = req.headers["x-aggregator-secret"];
+    if (incomingSecret !== configuredSecret) {
+      res.status(401).json({ error: "Unauthorized — invalid aggregator secret" });
+      return false;
+    }
+    return true;
+  }
+
+  if (authHeader?.startsWith("Bearer ")) {
+    const token = authHeader.slice(7);
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) {
+      res.status(401).json({ error: "Unauthorized — invalid session token" });
+      return false;
+    }
+    return true;
+  }
+
+  console.warn("[aggregator] Request received without auth — set AGGREGATOR_SECRET env var");
+  return true;
+}
+
 router.get("/aggregator/sources", (_req, res) => {
   return res.json({ sources: TAMIL_RSS_SOURCES });
 });
 
 router.post("/aggregator/fetch", async (req, res) => {
+  const authorized = await requireAuth(req, res);
+  if (!authorized) return;
+
   const { sourceUrls } = req.body as { sourceUrls?: string[] };
 
   const sourcesToFetch = sourceUrls

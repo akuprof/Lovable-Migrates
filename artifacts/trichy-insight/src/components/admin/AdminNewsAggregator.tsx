@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import {
   AlertCircle, CheckCircle2, Download, ExternalLink,
   Loader2, RefreshCw, Rss,
@@ -67,9 +68,13 @@ export default function AdminNewsAggregator() {
     setFetching(true);
     setLastResults(null);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const res = await fetch(`${API_BASE}/aggregator/fetch`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
         body: JSON.stringify({ sourceUrls: Array.from(selectedSources) }),
       });
       const data = await res.json() as FetchResponse;
