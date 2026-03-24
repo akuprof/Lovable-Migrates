@@ -35,12 +35,66 @@ create policy "Anyone can read active ads" on public.ads for select using (is_ac
 create policy "Authenticated can manage ads" on public.ads for all using (auth.role() = 'authenticated');`;
 
 const AD_SLOTS = [
-  { value: "homepage_banner",  label: "முகப்பு — மேல் பேனர்" },
-  { value: "homepage_mid",     label: "முகப்பு — நடுவில்" },
-  { value: "homepage_bottom",  label: "முகப்பு — கீழே" },
-  { value: "article_top",      label: "கட்டுரை — மேல்" },
-  { value: "article_bottom",   label: "கட்டுரை — கீழே" },
-  { value: "sidebar",          label: "பக்கப்பட்டி" },
+  {
+    value: "homepage_banner",
+    label: "முகப்பு — மேல் பேனர்",
+    size: "970 × 90 px",
+    placement: "முகப்பு பக்கம் மேல்",
+    daily: "₹500",
+    weekly: "₹2,500",
+    monthly: "₹8,000",
+    notes: "Leaderboard — அதிக பார்வையாளர்கள்",
+  },
+  {
+    value: "homepage_mid",
+    label: "முகப்பு — நடுவில்",
+    size: "728 × 90 px",
+    placement: "Hero section மற்றும் news grid இடையில்",
+    daily: "₹400",
+    weekly: "₹2,000",
+    monthly: "₹6,500",
+    notes: "Banner — scroll செய்யும்போது கண்ணில் படும்",
+  },
+  {
+    value: "homepage_bottom",
+    label: "முகப்பு — கீழே",
+    size: "728 × 90 px",
+    placement: "முகப்பு செய்திகளுக்கு கீழே",
+    daily: "₹300",
+    weekly: "₹1,500",
+    monthly: "₹5,000",
+    notes: "Banner — படிக்கும் வாசகர்களை இலக்காக",
+  },
+  {
+    value: "article_top",
+    label: "கட்டுரை — மேல்",
+    size: "728 × 90 px",
+    placement: "கட்டுரை படிக்கும் முன் பார்க்கும் இடம்",
+    daily: "₹400",
+    weekly: "₹2,000",
+    monthly: "₹6,500",
+    notes: "Banner — கட்டுரைக்கு முன் high attention",
+  },
+  {
+    value: "article_bottom",
+    label: "கட்டுரை — கீழே",
+    size: "728 × 90 px",
+    placement: "கட்டுரை படித்த பின் காண்பிக்கும்",
+    daily: "₹350",
+    weekly: "₹1,750",
+    monthly: "₹5,500",
+    notes: "Banner — engaged வாசகர்களை இலக்காக",
+  },
+  {
+    value: "sidebar",
+    label: "பக்கப்பட்டி",
+    size: "300 × 250 px",
+    placement: "பக்கவாட்டு — எல்லா பக்கங்களிலும்",
+    daily: "₹300",
+    weekly: "₹1,500",
+    monthly: "₹5,000",
+    notes: "Medium Rectangle — நிரந்தர பார்வை",
+  },
 ];
 
 const AD_TYPES = [
@@ -431,18 +485,94 @@ const AdminAdManager = () => {
         </div>
       )}
 
-      {/* Slot guide */}
+      {/* Rate Card */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            விளம்பர விலை மற்றும் அளவு
+          </CardTitle>
+          <CardDescription>
+            விளம்பரதாரர்களுக்கு வழங்க வேண்டிய Rate Card. படத்தை upload செய்யும்போது சரியான அளவைப் பயன்படுத்தவும்.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 text-xs uppercase font-heading tracking-wider text-muted-foreground">
+                  <th className="px-4 py-2.5 text-left">இடம்</th>
+                  <th className="px-4 py-2.5 text-left">அளவு (px)</th>
+                  <th className="px-4 py-2.5 text-left hidden md:table-cell">இடம் விளக்கம்</th>
+                  <th className="px-4 py-2.5 text-right">தினம்</th>
+                  <th className="px-4 py-2.5 text-right">வாரம்</th>
+                  <th className="px-4 py-2.5 text-right">மாதம்</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {AD_SLOTS.map((s, i) => (
+                  <tr key={s.value} className={i % 2 === 0 ? "bg-background" : "bg-muted/20"}>
+                    <td className="px-4 py-3">
+                      <div className="font-medium">{s.label}</div>
+                      <div className="text-[10px] text-muted-foreground font-mono mt-0.5">{s.value}</div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5 md:hidden">{s.notes}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant="outline" className="font-mono text-[11px] whitespace-nowrap">
+                        {s.size}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 hidden md:table-cell text-xs text-muted-foreground">
+                      <div>{s.placement}</div>
+                      <div className="text-primary text-[10px] mt-0.5">{s.notes}</div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-sm">{s.daily}</td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-sm">{s.weekly}</td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-sm text-primary">{s.monthly}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Size reference visuals */}
       <Card className="border-dashed">
         <CardHeader className="pb-2 pt-4">
-          <CardTitle className="text-sm">விளம்பர இடங்கள் வழிகாட்டி</CardTitle>
+          <CardTitle className="text-sm">படத்தின் அளவு வழிகாட்டி</CardTitle>
+          <CardDescription className="text-xs">விளம்பர படங்களை இந்த exact dimensions-ல் உருவாக்கவும். JPG அல்லது PNG format-ல் 72–150 DPI ஆக export செய்யவும்.</CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {AD_SLOTS.map((s) => (
-            <div key={s.value} className="flex items-center gap-2 text-xs">
-              <Badge variant="outline" className="font-mono text-[10px]">{s.value}</Badge>
-              <span className="text-muted-foreground">{s.label}</span>
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {[
+            { label: "Leaderboard", size: "970 × 90 px", ratio: "10.8:1", slots: ["homepage_banner"], color: "bg-blue-500/10 border-blue-500/30" },
+            { label: "Banner", size: "728 × 90 px", ratio: "8:1", slots: ["homepage_mid", "homepage_bottom", "article_top", "article_bottom"], color: "bg-green-500/10 border-green-500/30" },
+            { label: "Medium Rectangle", size: "300 × 250 px", ratio: "6:5", slots: ["sidebar"], color: "bg-purple-500/10 border-purple-500/30" },
+          ].map((dim) => (
+            <div key={dim.label} className={`rounded border p-3 ${dim.color}`}>
+              <div className="font-heading text-xs uppercase tracking-wider mb-2">{dim.label}</div>
+              <div className="font-mono font-bold text-base mb-1">{dim.size}</div>
+              <div className="text-xs text-muted-foreground mb-2">Aspect ratio {dim.ratio}</div>
+              <div className="flex flex-wrap gap-1">
+                {dim.slots.map((slot) => (
+                  <Badge key={slot} variant="secondary" className="text-[9px] px-1 py-0 font-mono">{slot}</Badge>
+                ))}
+              </div>
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      {/* Terms */}
+      <Card className="border-dashed bg-muted/30">
+        <CardContent className="py-3 px-4">
+          <p className="text-xs font-heading uppercase tracking-wider text-muted-foreground mb-2">விளம்பர விதிமுறைகள்</p>
+          <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+            <li>விளம்பர கட்டணம் முன்பணமாக (advance) செலுத்தப்பட வேண்டும்</li>
+            <li>JPG / PNG format மட்டுமே; file size 500KB-க்கு மிகாமல் இருக்கவும்</li>
+            <li>Trichy Insight-இன் editorial standards-க்கு பொருந்தாத விளம்பரங்கள் நிராகரிக்கப்படும்</li>
+            <li>விளம்பர காலத்தில் impression மற்றும் click report வழங்கப்படும்</li>
+            <li>விலை GST தவிர — 18% GST கூடுதலாக பொருந்தும்</li>
+          </ul>
         </CardContent>
       </Card>
     </div>
