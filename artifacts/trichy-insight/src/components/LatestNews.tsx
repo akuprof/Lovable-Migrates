@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Clock, ChevronRight } from "lucide-react";
 import NewsCard from "./NewsCard";
+import AdBanner from "./AdBanner";
 import strayDogs from "@/assets/stray-dogs-uraiyur.png";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -161,6 +162,9 @@ const LatestNews = () => {
               </div>
             </div>
           </div>
+
+          {/* ══ AD: Between hero and grid ════════════════════════════ */}
+          <AdBanner slot="homepage_mid" className="w-full rounded overflow-hidden border border-border" />
 
           {/* ══ ZONE 2: 3-column medium news grid (12 articles) ════════ */}
           {gridRow1.length > 0 && (

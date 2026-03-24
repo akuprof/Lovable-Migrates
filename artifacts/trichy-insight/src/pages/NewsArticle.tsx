@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, Clock, Heart, Share2, Tags, ThumbsUp } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import AdBanner from "@/components/AdBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -294,6 +295,8 @@ const NewsArticle = () => {
             </CardContent>
           </Card>
 
+          <AdBanner slot="article_top" className="rounded border border-border overflow-hidden" />
+
           <Card>
             <CardContent className="p-0 overflow-hidden rounded-lg">
               {post.video_url ? (
@@ -361,6 +364,8 @@ const NewsArticle = () => {
             </CardContent>
           </Card>
         </article>
+
+        <AdBanner slot="article_bottom" className="mt-6 rounded border border-border overflow-hidden" />
 
         {relatedPosts.length > 0 && (
           <section className="mt-10">

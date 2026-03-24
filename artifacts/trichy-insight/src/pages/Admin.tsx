@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
-  BarChart3, Calendar, Clapperboard, Globe, Layers, LogOut, Pencil, Plus,
+  BarChart3, Calendar, Clapperboard, Globe, Layers, LogOut, Megaphone, Pencil, Plus,
   Rss, Settings, Sparkles, Trash2, Zap,
 } from "lucide-react";
 import AdminZapierPanel from "@/components/admin/AdminZapierPanel";
@@ -25,6 +25,7 @@ import AdminSEOPanel from "@/components/admin/AdminSEOPanel";
 import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import AdminNewsAggregator from "@/components/admin/AdminNewsAggregator";
 import AdminReelCreator, { type ReelArticle } from "@/components/admin/AdminReelCreator";
+import AdminAdManager from "@/components/admin/AdminAdManager";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
@@ -600,6 +601,9 @@ const Admin = () => {
             <TabsTrigger value="zapier" className="gap-1.5">
               <Zap className="h-4 w-4" /> Zapier
             </TabsTrigger>
+            <TabsTrigger value="ads" className="gap-1.5">
+              <Megaphone className="h-4 w-4" /> Ads
+            </TabsTrigger>
             <TabsTrigger value="settings" className="gap-1.5">
               <Settings className="h-4 w-4" /> Settings
             </TabsTrigger>
@@ -977,6 +981,15 @@ const Admin = () => {
           {/* ─── ZAPIER ──────────────────────────────────── */}
           <TabsContent value="zapier">
             <AdminZapierPanel />
+          </TabsContent>
+
+          {/* ─── ADS ─────────────────────────────────────── */}
+          <TabsContent value="ads" className="space-y-6">
+            <div>
+              <h2 className="font-heading text-xl uppercase">விளம்பர மேலாண்மை</h2>
+              <p className="text-muted-foreground text-sm mt-1">விளம்பரங்களை சேர்க்கவும், திருத்தவும், நிர்வகிக்கவும். தளத்தின் பல்வேறு இடங்களில் காட்ட slot-ஐ தேர்ந்தெடுக்கவும்.</p>
+            </div>
+            <AdminAdManager />
           </TabsContent>
 
           {/* ─── SETTINGS ────────────────────────────────── */}
