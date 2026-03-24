@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
-  BarChart3, Calendar, Globe, Layers, LogOut, Pencil, Plus,
+  BarChart3, Calendar, Clapperboard, Globe, Layers, LogOut, Pencil, Plus,
   Rss, Settings, Sparkles, Trash2, Zap,
 } from "lucide-react";
 import AdminZapierPanel from "@/components/admin/AdminZapierPanel";
@@ -24,6 +24,7 @@ import AdminNewsChatComposer from "@/components/admin/AdminNewsChatComposer";
 import AdminSEOPanel from "@/components/admin/AdminSEOPanel";
 import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import AdminNewsAggregator from "@/components/admin/AdminNewsAggregator";
+import AdminReelCreator, { type ReelArticle } from "@/components/admin/AdminReelCreator";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
@@ -96,6 +97,7 @@ const Admin = () => {
   const [form, setForm] = useState<NewsFormState>(emptyForm);
   const [structuredInput, setStructuredInput] = useState("");
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [reelArticle, setReelArticle] = useState<ReelArticle | null>(null);
 
   const [socialSettings, setSocialSettings] = useState<SocialPublishSettings | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState("");
@@ -682,6 +684,22 @@ const Admin = () => {
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <ArticleMediaUpdater postId={post.id} userId={user.id} onUpdated={() => fetchAdminState(user.id)} />
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50"
+                              title="Create Reel"
+                              onClick={() => setReelArticle({
+                                id: post.id,
+                                title: post.title,
+                                excerpt: post.excerpt ?? null,
+                                cover_image_url: post.cover_image_url ?? null,
+                                category: post.category,
+                                slug: post.slug,
+                              })}
+                            >
+                              <Clapperboard className="h-3.5 w-3.5" />
+                            </Button>
                             <Switch
                               checked={post.is_published}
                               onCheckedChange={() => void handleTogglePublish(post)}
@@ -1046,6 +1064,12 @@ const Admin = () => {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Reel Creator modal */}
+      <AdminReelCreator
+        article={reelArticle}
+        onClose={() => setReelArticle(null)}
+      />
     </main>
   );
 };
