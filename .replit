@@ -28,6 +28,7 @@ timeoutMs = 20000
 [userenv]
 
 [userenv.shared]
+FACEBOOK_APP_ID = "4da1a82c2549399bc7b6b6abb094aec9"
 
 [nix]
 channel = "stable-25_05"

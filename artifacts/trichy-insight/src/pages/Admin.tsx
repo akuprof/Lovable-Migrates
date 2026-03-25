@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
-  BarChart3, Calendar, Clapperboard, Globe, Layers, LogOut, Megaphone, Pencil, Plus,
-  Rss, Settings, Sparkles, Trash2, Zap,
+  BarChart3, Calendar, CheckCircle2, Clapperboard, Globe, Layers, LogOut, Megaphone,
+  Pencil, Plus, Rss, Settings, Sparkles, Trash2, XCircle, Zap,
 } from "lucide-react";
 import AdminZapierPanel from "@/components/admin/AdminZapierPanel";
 import { Button } from "@/components/ui/button";
@@ -99,6 +99,44 @@ const Admin = () => {
   const [structuredInput, setStructuredInput] = useState("");
   const [activeTab, setActiveTab] = useState("dashboard");
   const [reelArticle, setReelArticle] = useState<ReelArticle | null>(null);
+
+  type ChannelResult = { success: boolean; error?: string } | null;
+  type PublishChannelResults = {
+    facebook?: ChannelResult; instagram?: ChannelResult;
+    whatsapp?: ChannelResult; twitter?: ChannelResult; bluesky?: ChannelResult;
+  };
+  const [lastPublishResults, setLastPublishResults] = useState<Record<string, PublishChannelResults>>({});
+
+  const handleDirectPublishResult = (articleId: string, r: {
+    facebook: ChannelResult; instagram: ChannelResult;
+    whatsapp: ChannelResult; twitter: ChannelResult; bluesky: ChannelResult;
+  }) => {
+    setLastPublishResults((prev) => ({ ...prev, [articleId]: r }));
+
+    const channels: Array<{ name: string; result: ChannelResult; color: string }> = [
+      { name: "Facebook", result: r.facebook, color: "text-blue-600" },
+      { name: "Instagram", result: r.instagram, color: "text-pink-600" },
+      { name: "WhatsApp", result: r.whatsapp, color: "text-green-600" },
+      { name: "Twitter/X", result: r.twitter, color: "text-gray-800" },
+      { name: "Bluesky", result: r.bluesky, color: "text-sky-500" },
+    ].filter((c) => c.result !== null);
+
+    if (!channels.length) return;
+
+    const ok = channels.filter((c) => c.result?.success);
+    const fail = channels.filter((c) => c.result && !c.result.success);
+
+    const lines = [
+      ...ok.map((c) => `✓ ${c.name}`),
+      ...fail.map((c) => `✗ ${c.name}: ${c.result?.error ?? "failed"}`),
+    ].join(" · ");
+
+    toast({
+      title: ok.length > 0 ? `${ok.length} சேனல் வெளியிடப்பட்டது!` : "சேனல் வெளியீடு தோல்வி",
+      description: lines,
+      variant: fail.length > 0 && ok.length === 0 ? "destructive" : "default",
+    });
+  };
 
   const [socialSettings, setSocialSettings] = useState<SocialPublishSettings | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState("");
@@ -498,11 +536,7 @@ const Admin = () => {
           triggerSocialPublish(savedPost.id, "manual-form"),
           triggerGoogleNewsPublish(savedPost.id, "manual-form"),
           triggerZapierForEvent("article.published", savedPost.id),
-          publishToDirectChannels(savedPost.id).then((r) => {
-            if (r.facebook && !r.facebook.success) toast({ title: "Facebook post failed", description: r.facebook.error, variant: "destructive" });
-            if (r.instagram && !r.instagram.success) toast({ title: "Instagram post failed", description: r.instagram.error, variant: "destructive" });
-            if (r.whatsapp && !r.whatsapp.success) toast({ title: "WhatsApp failed", description: r.whatsapp.error, variant: "destructive" });
-          }),
+          publishToDirectChannels(savedPost.id).then((r) => handleDirectPublishResult(savedPost.id, r)),
         ]);
         handleSocialPushResult(socialResult);
         handleGoogleNewsPushResult(googleNewsResult);
@@ -562,11 +596,7 @@ const Admin = () => {
           triggerSocialPublish(post.id, "toggle-publish"),
           triggerGoogleNewsPublish(post.id, "toggle-publish"),
           triggerZapierForEvent("article.published", post.id),
-          publishToDirectChannels(post.id).then((r) => {
-            if (r.facebook && !r.facebook.success) toast({ title: "Facebook post failed", description: r.facebook.error, variant: "destructive" });
-            if (r.instagram && !r.instagram.success) toast({ title: "Instagram post failed", description: r.instagram.error, variant: "destructive" });
-            if (r.whatsapp && !r.whatsapp.success) toast({ title: "WhatsApp failed", description: r.whatsapp.error, variant: "destructive" });
-          }),
+          publishToDirectChannels(post.id).then((r) => handleDirectPublishResult(post.id, r)),
         ]);
         handleSocialPushResult(socialResult);
         handleGoogleNewsPushResult(googleNewsResult);
@@ -713,7 +743,7 @@ const Admin = () => {
                         >
                           <div className="flex-1 min-w-0">
                             <p className="font-medium text-sm truncate">{post.title}</p>
-                            <div className="flex items-center gap-2 mt-1">
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
                               <Badge variant="outline" className="text-xs">{post.category}</Badge>
                               {post.is_published ? (
                                 <Badge className="text-xs bg-green-100 text-green-700">Published</Badge>
@@ -729,6 +759,38 @@ const Admin = () => {
                                 {new Date(post.created_at).toLocaleDateString("ta-IN")}
                               </span>
                             </div>
+                            {/* Channel publish result badges */}
+                            {lastPublishResults[post.id] && (() => {
+                              const r = lastPublishResults[post.id];
+                              const items = [
+                                { key: "facebook", label: "FB", ok: r.facebook?.success, bg: "bg-blue-100", text: "text-blue-700" },
+                                { key: "instagram", label: "IG", ok: r.instagram?.success, bg: "bg-pink-100", text: "text-pink-700" },
+                                { key: "whatsapp", label: "WA", ok: r.whatsapp?.success, bg: "bg-green-100", text: "text-green-700" },
+                                { key: "twitter", label: "TW", ok: r.twitter?.success, bg: "bg-gray-100", text: "text-gray-700" },
+                                { key: "bluesky", label: "BS", ok: r.bluesky?.success, bg: "bg-sky-100", text: "text-sky-700" },
+                              ].filter((i) => {
+                                const ch = r[i.key as keyof typeof r];
+                                return ch !== null && ch !== undefined;
+                              });
+                              if (!items.length) return null;
+                              return (
+                                <div className="flex flex-wrap items-center gap-1 mt-1">
+                                  {items.map((i) => (
+                                    <span
+                                      key={i.key}
+                                      className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${i.ok ? `${i.bg} ${i.text}` : "bg-red-100 text-red-600"}`}
+                                      title={i.ok ? `${i.label} — published` : `${i.label} — failed`}
+                                    >
+                                      {i.ok
+                                        ? <CheckCircle2 className="h-3 w-3" />
+                                        : <XCircle className="h-3 w-3" />
+                                      }
+                                      {i.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <ArticleMediaUpdater postId={post.id} userId={user.id} onUpdated={() => fetchAdminState(user.id)} />
