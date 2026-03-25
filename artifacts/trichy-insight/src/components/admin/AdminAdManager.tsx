@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Plus, Trash2, Eye, MousePointerClick, ToggleLeft, ToggleRight, Copy, ExternalLink, AlertCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Plus, Trash2, Eye, MousePointerClick, ToggleLeft, ToggleRight, Copy, ExternalLink, AlertCircle, Upload, Loader2, X, ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadToNewsMedia } from "@/lib/news-media";
 
 const SETUP_SQL = `-- Run this in your Supabase SQL Editor:
 create table if not exists public.ads (
@@ -144,6 +145,38 @@ const AdminAdManager = () => {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [sqlCopied, setSqlCopied] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAdImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast({ title: "படம் மட்டும் upload செய்யவும்", variant: "destructive" });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: "படம் 5 MB-க்கு குறைவாக இருக்க வேண்டும்", variant: "destructive" });
+      return;
+    }
+    try {
+      setUploading(true);
+      const { data: { user } } = await supabase.auth.getUser();
+      const userId = user?.id ?? "ads";
+      const publicUrl = await uploadToNewsMedia(userId, file);
+      f("image_url", publicUrl);
+      toast({ title: "விளம்பர படம் upload ஆனது!" });
+    } catch (err) {
+      toast({
+        title: "Upload தோல்வி",
+        description: err instanceof Error ? err.message : "Upload failed",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   const fetchAds = async () => {
     setLoading(true);
@@ -368,20 +401,102 @@ const AdminAdManager = () => {
             </div>
 
             {form.type === "image" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-4">
+                {/* Upload zone */}
                 <div className="space-y-1.5">
-                  <Label>படத்தின் URL *</Label>
-                  <Input value={form.image_url} onChange={(e) => f("image_url", e.target.value)} placeholder="https://..." />
+                  <Label>விளம்பர படம் *</Label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleAdImageUpload}
+                    disabled={uploading}
+                  />
+                  {form.image_url ? (
+                    <div className="border border-border rounded-lg overflow-hidden">
+                      <div className="relative bg-muted/30">
+                        <img
+                          src={form.image_url}
+                          alt="Ad preview"
+                          className="w-full max-h-48 object-contain"
+                        />
+                        <div className="absolute top-2 right-2 flex gap-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-xs gap-1 shadow-sm"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={uploading}
+                          >
+                            {uploading
+                              ? <Loader2 className="h-3 w-3 animate-spin" />
+                              : <Upload className="h-3 w-3" />}
+                            மாற்று
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-xs gap-1 shadow-sm text-destructive hover:text-destructive"
+                            onClick={() => f("image_url", "")}
+                          >
+                            <X className="h-3 w-3" /> நீக்கு
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="px-3 py-2 text-[10px] text-muted-foreground truncate border-t border-border bg-muted/20">
+                        {form.image_url}
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="w-full border-2 border-dashed border-border rounded-lg px-4 py-8 flex flex-col items-center gap-3 text-center hover:border-primary/50 hover:bg-muted/30 transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      {uploading ? (
+                        <>
+                          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                          <span className="text-sm text-muted-foreground">Upload ஆகிறது...</span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="bg-muted rounded-full p-3">
+                            <ImageIcon className="h-6 w-6 text-muted-foreground" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium">படம் Upload செய்ய கிளிக் செய்யவும்</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">JPG, PNG, WebP • அதிகபட்சம் 5 MB</p>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Upload className="h-3.5 w-3.5" /> கம்ப்யூட்டரிலிருந்து தேர்வு செய்யவும்
+                          </div>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
+
+                {/* URL paste fallback */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">அல்லது படத்தின் URL நேரடியாக ஒட்டவும்</Label>
+                  <Input
+                    value={form.image_url}
+                    onChange={(e) => f("image_url", e.target.value)}
+                    placeholder="https://example.com/ad-banner.jpg"
+                    className="text-xs"
+                  />
+                </div>
+
+                {/* Click URL */}
                 <div className="space-y-1.5">
                   <Label>இணைப்பு URL (Click URL)</Label>
                   <Input value={form.link_url} onChange={(e) => f("link_url", e.target.value)} placeholder="https://..." />
                 </div>
               </div>
-            )}
-
-            {form.type === "image" && form.image_url && (
-              <img src={form.image_url} alt="Preview" className="max-h-40 rounded border border-border object-contain" />
             )}
 
             {form.type === "html" && (
