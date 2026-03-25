@@ -420,6 +420,12 @@ router.post("/social/publish", async (req, res) => {
 
   const { twitter, bluesky } = body;
 
+  // Log what channels are being requested
+  console.log(`[social/publish] article="${article.title}" url="${articleUrl}"`);
+  console.log(`[social/publish] channels received: fb=${!!facebook} ig=${!!instagram} wa=${!!whatsapp} tw=${!!twitter} bs=${!!bluesky}`);
+  if (facebook) console.log(`[social/publish] FB: enabled=${facebook.enabled} pageId=${facebook.pageId ? "✓" : "✗"} token=${facebook.accessToken ? "✓" : "✗"}`);
+  if (instagram) console.log(`[social/publish] IG: enabled=${instagram.enabled} userId=${instagram.igUserId ? "✓" : "✗"} token=${instagram.accessToken ? "✓" : "✗"}`);
+
   const results: Record<string, ChannelResult | null> = {
     facebook: null,
     instagram: null,
@@ -487,6 +493,9 @@ router.post("/social/publish", async (req, res) => {
   await Promise.allSettled(tasks);
 
   const anySuccess = Object.values(results).some((r) => r?.success);
+  console.log(`[social/publish] results:`, JSON.stringify(
+    Object.fromEntries(Object.entries(results).filter(([, v]) => v !== null))
+  ));
   return res.json({ ok: true, anySuccess, results });
 });
 

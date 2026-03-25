@@ -134,7 +134,10 @@ export const publishToDirectChannels = async (postId: string): Promise<{
   twitter: { success: boolean; error?: string } | null;
   bluesky: { success: boolean; error?: string } | null;
 }> => {
-  const channels = loadDirectChannels();
+  // Always load from DB first (with localStorage fallback) so the most
+  // recent saved settings are used — not stale in-memory cache from localStorage.
+  const channels = await loadDirectChannelsDB();
+
   const hasAny =
     channels.facebook.enabled ||
     channels.instagram.enabled ||
@@ -143,6 +146,7 @@ export const publishToDirectChannels = async (postId: string): Promise<{
     channels.bluesky.enabled;
 
   if (!hasAny) {
+    console.info("[publish] No channels enabled — skipping social publish");
     return { facebook: null, instagram: null, whatsapp: null, twitter: null, bluesky: null };
   }
 
