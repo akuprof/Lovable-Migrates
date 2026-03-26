@@ -152,7 +152,7 @@ export const publishToDirectChannels = async (postId: string): Promise<{
 
   const { data: post, error: postError } = await supabase
     .from("news_posts")
-    .select("id, title, slug, category, excerpt, cover_image_url, published_at")
+    .select("id, title, slug, category, excerpt, cover_image_url, video_url, published_at")
     .eq("id", postId)
     .single();
 

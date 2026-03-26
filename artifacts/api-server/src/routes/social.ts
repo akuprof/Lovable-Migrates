@@ -49,6 +49,7 @@ interface PublishPayload {
     category: string;
     excerpt: string | null;
     cover_image_url: string | null;
+    video_url: string | null;
     published_at: string | null;
   };
   siteUrl: string;
@@ -112,6 +113,53 @@ async function postToFacebook(cfg: FBConfig, articleUrl: string, title: string, 
     return { success: false, error: json.error?.message || `HTTP ${res.status}` };
   }
   return { success: true, postId: json.id };
+}
+
+async function postFacebookReel(cfg: FBConfig, videoUrl: string, title: string, excerpt: string | null): Promise<ChannelResult> {
+  const description = [
+    `📰 ${title}`,
+    excerpt ? `\n${excerpt}` : "",
+    `\n\n— Trichy Insight`,
+  ].filter(Boolean).join("");
+
+  // Phase 1: start upload session
+  const startRes = await fetch(
+    `https://graph.facebook.com/v21.0/${cfg.pageId}/video_reels`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        upload_phase: "start",
+        access_token: cfg.accessToken,
+      }),
+    }
+  );
+  const startJson = await startRes.json() as { video_id?: string; error?: { message: string } };
+  if (!startRes.ok || startJson.error || !startJson.video_id) {
+    return { success: false, error: startJson.error?.message || `Reel start failed: HTTP ${startRes.status}` };
+  }
+
+  // Phase 2: finish with file_url (URL-based upload)
+  const finishRes = await fetch(
+    `https://graph.facebook.com/v21.0/${cfg.pageId}/video_reels`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        upload_phase: "finish",
+        video_id: startJson.video_id,
+        video_state: "PUBLISHED",
+        file_url: videoUrl,
+        description,
+        access_token: cfg.accessToken,
+      }),
+    }
+  );
+  const finishJson = await finishRes.json() as { success?: boolean; error?: { message: string } };
+  if (!finishRes.ok || finishJson.error) {
+    return { success: false, error: finishJson.error?.message || `Reel finish failed: HTTP ${finishRes.status}` };
+  }
+  return { success: true, postId: startJson.video_id };
 }
 
 async function postToInstagram(cfg: IGConfig, imageUrl: string, title: string, excerpt: string | null, articleUrl: string): Promise<ChannelResult> {
@@ -180,6 +228,76 @@ async function postToInstagram(cfg: IGConfig, imageUrl: string, title: string, e
   const published = await publishRes.json() as { id?: string; error?: { message: string } };
   if (!publishRes.ok || published.error) {
     return { success: false, error: published.error?.message || `HTTP ${publishRes.status}` };
+  }
+  return { success: true, postId: published.id };
+}
+
+async function postInstagramReel(cfg: IGConfig, videoUrl: string, title: string, excerpt: string | null, articleUrl: string): Promise<ChannelResult> {
+  const caption = [
+    `📰 ${title}`,
+    excerpt ? `\n${excerpt}` : "",
+    `\n\n🔗 ${articleUrl}`,
+    `\n\n#TrichyInsight #Trichy #TamilNews #திருச்சி`,
+  ].filter(Boolean).join("");
+
+  const base = cfg.accessToken.startsWith("IGAA")
+    ? "https://graph.instagram.com/v22.0"
+    : "https://graph.facebook.com/v21.0";
+
+  // Step 1: Create Reels container with video_url
+  const containerRes = await fetch(
+    `${base}/${cfg.igUserId}/media`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        media_type: "REELS",
+        video_url: videoUrl,
+        caption,
+        share_to_feed: true,
+        access_token: cfg.accessToken,
+      }),
+    }
+  );
+
+  const container = await containerRes.json() as { id?: string; error?: { message: string; code?: number } };
+  if (!containerRes.ok || container.error || !container.id) {
+    return { success: false, error: `Reel container failed: ${container.error?.message || `HTTP ${containerRes.status}`}` };
+  }
+
+  // Step 2: Poll for FINISHED status (video processing can take longer than image)
+  const maxAttempts = 20;
+  for (let i = 0; i < maxAttempts; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const statusRes = await fetch(
+      `${base}/${container.id}?fields=status_code&access_token=${cfg.accessToken}`
+    );
+    const statusData = await statusRes.json() as { status_code?: string; error?: { message: string } };
+    if (statusData.status_code === "FINISHED") break;
+    if (statusData.status_code === "ERROR") {
+      return { success: false, error: "Instagram Reel processing failed — check video format (MP4, H.264, vertical preferred)" };
+    }
+    if (i === maxAttempts - 1) {
+      return { success: false, error: "Instagram Reel processing timed out — video may be too long or unsupported format" };
+    }
+  }
+
+  // Step 3: Publish the reel
+  const publishRes = await fetch(
+    `${base}/${cfg.igUserId}/media_publish`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        creation_id: container.id,
+        access_token: cfg.accessToken,
+      }),
+    }
+  );
+
+  const published = await publishRes.json() as { id?: string; error?: { message: string } };
+  if (!publishRes.ok || published.error) {
+    return { success: false, error: published.error?.message || `Reel publish failed: HTTP ${publishRes.status}` };
   }
   return { success: true, postId: published.id };
 }
@@ -436,12 +554,23 @@ router.post("/social/publish", async (req, res) => {
 
   const tasks: Promise<void>[] = [];
 
+  const hasVideo = !!article.video_url;
+
   if (facebook?.enabled && facebook.pageId && facebook.accessToken) {
-    tasks.push(
-      postToFacebook(facebook, articleUrl, article.title, article.excerpt, article.cover_image_url)
-        .then((r) => { results.facebook = r; })
-        .catch((e) => { results.facebook = { success: false, error: String(e) }; })
-    );
+    if (hasVideo) {
+      console.log(`[social/publish] FB: posting as Reel (video_url present)`);
+      tasks.push(
+        postFacebookReel(facebook, article.video_url!, article.title, article.excerpt)
+          .then((r) => { results.facebook = r; })
+          .catch((e) => { results.facebook = { success: false, error: String(e) }; })
+      );
+    } else {
+      tasks.push(
+        postToFacebook(facebook, articleUrl, article.title, article.excerpt, article.cover_image_url)
+          .then((r) => { results.facebook = r; })
+          .catch((e) => { results.facebook = { success: false, error: String(e) }; })
+      );
+    }
   }
 
   const igToken = instagram?.accessToken || ENV_IG_TOKEN;
@@ -450,14 +579,21 @@ router.post("/social/publish", async (req, res) => {
 
   if (igEnabled && igUserId && igToken) {
     const igCfg: IGConfig = { enabled: true, igUserId, accessToken: igToken };
-    if (article.cover_image_url) {
+    if (hasVideo) {
+      console.log(`[social/publish] IG: posting as Reel (video_url present)`);
+      tasks.push(
+        postInstagramReel(igCfg, article.video_url!, article.title, article.excerpt, articleUrl)
+          .then((r) => { results.instagram = r; })
+          .catch((e) => { results.instagram = { success: false, error: String(e) }; })
+      );
+    } else if (article.cover_image_url) {
       tasks.push(
         postToInstagram(igCfg, article.cover_image_url, article.title, article.excerpt, articleUrl)
           .then((r) => { results.instagram = r; })
           .catch((e) => { results.instagram = { success: false, error: String(e) }; })
       );
     } else {
-      results.instagram = { success: false, error: "Instagram requires a cover image" };
+      results.instagram = { success: false, error: "Instagram requires a cover image or video URL" };
     }
   }
 
