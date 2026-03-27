@@ -147,6 +147,9 @@ const Admin = () => {
   const [aiSourceUrl, setAiSourceUrl] = useState("");
   const [aiSourceText, setAiSourceText] = useState("");
   const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiReelsScript, setAiReelsScript] = useState("");
+  const [aiImagePrompt, setAiImagePrompt] = useState("");
+  const [aiMode, setAiMode] = useState<"full" | "breaking">("full");
 
   const topCategory = useMemo(() => {
     if (!posts.length) return "—";
@@ -395,12 +398,23 @@ const Admin = () => {
     }
     setAiGenerating(true);
     try {
-      const { data, error } = await supabase.functions.invoke("generate-news-article", {
-        body: { sourceUrl: aiSourceUrl.trim() || undefined, sourceText: aiSourceText.trim() || undefined },
+      const apiBase = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
+      const res = await fetch(`${apiBase}/ai/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceUrl: aiSourceUrl.trim() || undefined,
+          sourceText: aiSourceText.trim() || undefined,
+          mode: aiMode,
+        }),
       });
-      if (error) throw error;
-      const ai = (data || {}) as {
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(errData.error || `Server error ${res.status}`);
+      }
+      const ai = await res.json() as {
         title?: string; slug?: string; category?: string; excerpt?: string; content?: string;
+        reelsScript?: string; imagePrompt?: string;
         meta_title?: string; meta_description?: string; meta_keywords?: string[];
       };
       setForm((prev) => ({
@@ -414,7 +428,9 @@ const Admin = () => {
         meta_description: ai.meta_description?.trim() || prev.meta_description,
         meta_keywords: (ai.meta_keywords || []).join(", ") || prev.meta_keywords,
       }));
-      toast({ title: "AI content generated!", description: "Editor tab-ல் பார்க்கவும்." });
+      setAiReelsScript(ai.reelsScript?.trim() || "");
+      setAiImagePrompt(ai.imagePrompt?.trim() || "");
+      toast({ title: "AI content generated!", description: "Editor tab-ல் content fill ஆகியிருக்கு. Reels script + Image prompt ready." });
       setActiveTab("editor");
     } catch (err) {
       toast({ title: "AI generation தோல்வி", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
@@ -1053,14 +1069,58 @@ const Admin = () => {
                   sourceUrl={aiSourceUrl}
                   sourceText={aiSourceText}
                   generating={aiGenerating}
+                  mode={aiMode}
                   onSourceUrlChange={setAiSourceUrl}
                   onSourceTextChange={setAiSourceText}
+                  onModeChange={setAiMode}
                   onGenerate={() => void handleAIGenerate()}
                 />
+                {(aiReelsScript || aiImagePrompt) && (
+                  <div className="space-y-3">
+                    {aiReelsScript && (
+                      <Card className="border-red-200 dark:border-red-800">
+                        <CardHeader className="pb-2 pt-3 px-4">
+                          <CardTitle className="text-sm flex items-center gap-2">
+                            🎬 Reels Script
+                            <button
+                              type="button"
+                              className="ml-auto text-xs text-muted-foreground hover:text-foreground transition-colors"
+                              onClick={() => { void navigator.clipboard.writeText(aiReelsScript); toast({ title: "Reels script copied!" }); }}
+                            >
+                              Copy
+                            </button>
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="px-4 pb-3">
+                          <pre className="text-xs whitespace-pre-wrap font-sans text-muted-foreground border-l-2 border-red-400 pl-3">{aiReelsScript}</pre>
+                        </CardContent>
+                      </Card>
+                    )}
+                    {aiImagePrompt && (
+                      <Card className="border-yellow-200 dark:border-yellow-800">
+                        <CardHeader className="pb-2 pt-3 px-4">
+                          <CardTitle className="text-sm flex items-center gap-2">
+                            🎨 Image Prompt (DALL·E / Ideogram)
+                            <button
+                              type="button"
+                              className="ml-auto text-xs text-muted-foreground hover:text-foreground transition-colors"
+                              onClick={() => { void navigator.clipboard.writeText(aiImagePrompt); toast({ title: "Image prompt copied!" }); }}
+                            >
+                              Copy
+                            </button>
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="px-4 pb-3">
+                          <pre className="text-xs whitespace-pre-wrap font-sans text-muted-foreground">{aiImagePrompt}</pre>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                )}
                 <Card className="border-dashed">
                   <CardContent className="pt-4">
                     <p className="text-xs text-muted-foreground">
-                      <strong>Workflow:</strong> AI generates article → fills Editor tab → you review & publish.
+                      <strong>Workflow:</strong> AI generates article + Reels script + Image prompt → fills Editor tab → you review &amp; publish.
                       Click "AI Generate" above, then go to the <strong>Editor</strong> tab to review, add media, and publish.
                     </p>
                   </CardContent>
