@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createClient } from "@supabase/supabase-js";
 import OpenAI from "openai";
 
 const router = Router();
@@ -7,6 +8,78 @@ const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY || "dummy",
 });
+
+// ── SSRF-safe URL validator ───────────────────────────────────────────────────
+// Only allow http/https to public internet hosts. Block all private/reserved
+// IP ranges, metadata endpoints, and localhost to prevent SSRF attacks.
+
+const PRIVATE_IP_RE = new RegExp(
+  "^(127\\.|10\\.|172\\.(1[6-9]|2\\d|3[01])\\.|192\\.168\\.|169\\.254\\.|::1|fc00:|fd[0-9a-f]{2}|0\\.0\\.0\\.0|localhost)",
+  "i"
+);
+
+const PRIVATE_HOSTNAME_RE = new RegExp(
+  "^(localhost|ip-169-254-169-254|metadata\\.google\\.internal)$",
+  "i"
+);
+
+function validateUrl(raw: string): { ok: true; url: URL } | { ok: false; reason: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return { ok: false, reason: "Invalid URL" };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, reason: "Only http/https URLs are allowed" };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (PRIVATE_HOSTNAME_RE.test(host)) {
+    return { ok: false, reason: "URL hostname not allowed" };
+  }
+  if (new RegExp(PRIVATE_IP_RE).test(host)) {
+    return { ok: false, reason: "URL resolves to a private or reserved address" };
+  }
+  return { ok: true, url: parsed };
+}
+
+// ── Supabase JWT auth helper ──────────────────────────────────────────────────
+// Validates the Supabase access token from the Authorization: Bearer header.
+// Rejects unauthenticated requests to prevent abuse / cost amplification.
+
+async function requireAuth(
+  req: Parameters<Parameters<typeof router.post>[1]>[0],
+  res: Parameters<Parameters<typeof router.post>[1]>[1]
+): Promise<boolean> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Authentication required" });
+    return false;
+  }
+  const token = authHeader.slice(7);
+  try {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL || "";
+    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "";
+    if (!supabaseUrl || !supabaseKey) {
+      res.status(500).json({ error: "Server auth not configured" });
+      return false;
+    }
+    const client = createClient(supabaseUrl, supabaseKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const { data, error } = await client.auth.getUser(token);
+    if (error || !data.user) {
+      res.status(401).json({ error: "Invalid or expired session" });
+      return false;
+    }
+    return true;
+  } catch {
+    res.status(401).json({ error: "Authentication check failed" });
+    return false;
+  }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function slugify(text: string): string {
   return text
@@ -84,7 +157,11 @@ Return this exact JSON:
   "meta_keywords": ["keyword1", "keyword2"]
 }`;
 
+// ── Route ─────────────────────────────────────────────────────────────────────
+
 router.post("/ai/generate", async (req, res) => {
+  if (!await requireAuth(req, res)) return;
+
   const { sourceUrl, sourceText, mode = "full" } = req.body as {
     sourceUrl?: string;
     sourceText?: string;
@@ -98,10 +175,15 @@ router.post("/ai/generate", async (req, res) => {
   let input = sourceText?.trim() || "";
 
   if (sourceUrl?.trim()) {
+    const validation = validateUrl(sourceUrl);
+    if (!validation.ok) {
+      return res.status(400).json({ error: `Invalid source URL: ${validation.reason}` });
+    }
     try {
-      const pageRes = await fetch(sourceUrl.trim(), {
+      const pageRes = await fetch(validation.url.toString(), {
         headers: { "User-Agent": "TrichyInsight-Bot/1.0" },
         signal: AbortSignal.timeout(8000),
+        redirect: "follow",
       });
       if (pageRes.ok) {
         const html = await pageRes.text();

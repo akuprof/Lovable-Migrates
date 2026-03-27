@@ -398,10 +398,17 @@ const Admin = () => {
     }
     setAiGenerating(true);
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) {
+        toast({ title: "Login தேவை", description: "Please log in again.", variant: "destructive" });
+        setAiGenerating(false);
+        return;
+      }
       const apiBase = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
       const res = await fetch(`${apiBase}/ai/generate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({
           sourceUrl: aiSourceUrl.trim() || undefined,
           sourceText: aiSourceText.trim() || undefined,
