@@ -151,6 +151,10 @@ const Admin = () => {
   const [aiImagePrompt, setAiImagePrompt] = useState("");
   const [aiMode, setAiMode] = useState<"full" | "breaking">("full");
 
+  const [breakingMode, setBreakingMode] = useState(false);
+  const [todayArticles, setTodayArticles] = useState<number | null>(null);
+  const [todayReels, setTodayReels] = useState<number | null>(null);
+
   const topCategory = useMemo(() => {
     if (!posts.length) return "—";
     const counts = posts.reduce<Record<string, number>>((acc, post) => {
@@ -160,14 +164,25 @@ const Admin = () => {
     return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "—";
   }, [posts]);
 
+  const excerptWordCount = useMemo(
+    () => form.excerpt.trim().split(/\s+/).filter(Boolean).length,
+    [form.excerpt]
+  );
+
   const fetchAdminState = async (currentUserId: string) => {
     setLoadingPosts(true);
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayISO = todayStart.toISOString();
 
     const [
       { data: roles, error: roleError },
       { data: postData, error: postsError },
       { count: totalViews, error: viewsError },
       { data: socialData, error: socialError },
+      { count: countTodayAll },
+      { count: countTodayReels },
     ] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", currentUserId).eq("role", "admin").maybeSingle(),
       supabase.from("news_posts").select("*").order("created_at", { ascending: false }),
@@ -178,6 +193,8 @@ const Admin = () => {
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      supabase.from("news_posts").select("id", { count: "exact", head: true }).eq("is_published", true).gte("published_at", todayISO),
+      supabase.from("news_posts").select("id", { count: "exact", head: true }).eq("is_published", true).gte("published_at", todayISO).not("video_url", "is", null),
     ]);
 
     if (roleError) {
@@ -202,6 +219,9 @@ const Admin = () => {
       const publishedPosts = typedPosts.filter((p) => p.is_published).length;
       setAnalytics({ totalPosts, publishedPosts, totalViews: totalViews || 0 });
     }
+
+    setTodayArticles(countTodayAll ?? 0);
+    setTodayReels(countTodayReels ?? 0);
 
     if (viewsError) toast({ title: "Analytics ஏற்ற முடியவில்லை", description: viewsError.message, variant: "destructive" });
 
@@ -519,6 +539,10 @@ const Admin = () => {
       return;
     }
 
+    // Breaking mode: auto-set category to அவசரம் if blank; use excerpt as content
+    const finalCategory = breakingMode && !form.category.trim() ? "அவசரம்" : form.category.trim();
+    const finalContent = breakingMode && !form.content.trim() ? form.excerpt.trim() : form.content.trim();
+
     const keywordArray = form.meta_keywords.split(",").map((k) => k.trim()).filter(Boolean);
     const isScheduled = !form.is_published && form.scheduled_at.trim() !== "";
 
@@ -527,9 +551,9 @@ const Admin = () => {
     const payload: Record<string, unknown> = {
       title: form.title.trim(),
       slug: finalSlug,
-      category: form.category.trim(),
+      category: finalCategory,
       excerpt: form.excerpt.trim() || null,
-      content: form.content.trim(),
+      content: finalContent,
       cover_image_url: form.cover_image_url.trim() || null,
       video_url: form.video_url.trim() || null,
       meta_title: form.meta_title.trim() || null,
@@ -734,6 +758,67 @@ const Admin = () => {
               </Card>
             </div>
 
+            {/* ── Today's Output ─────────────────────────────── */}
+            <div>
+              <h3 className="font-heading text-base uppercase tracking-wide text-muted-foreground mb-3">Today's Output</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {(() => {
+                  const n = todayArticles ?? 0;
+                  const target = 10;
+                  const pct = Math.min(100, Math.round((n / target) * 100));
+                  const color = pct >= 80 ? "text-green-600" : pct >= 40 ? "text-amber-600" : "text-red-500";
+                  const bar = pct >= 80 ? "bg-green-500" : pct >= 40 ? "bg-amber-500" : "bg-red-500";
+                  return (
+                    <Card>
+                      <CardHeader className="pb-1">
+                        <CardDescription className="flex items-center gap-1.5">
+                          <Pencil className="h-3.5 w-3.5" /> Articles Today
+                        </CardDescription>
+                        <CardTitle className={`text-3xl font-bold ${color}`}>
+                          {n} <span className="text-base font-normal text-muted-foreground">/ {target}</span>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="pt-0 pb-4">
+                        <div className="h-2 bg-muted rounded-full overflow-hidden">
+                          <div className={`h-full ${bar} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1.5">
+                          {pct >= 80 ? "Target reached!" : pct >= 40 ? `${target - n} more to reach daily goal` : `Daily target: ${target} articles`}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  );
+                })()}
+                {(() => {
+                  const n = todayReels ?? 0;
+                  const target = 5;
+                  const pct = Math.min(100, Math.round((n / target) * 100));
+                  const color = pct >= 80 ? "text-green-600" : pct >= 40 ? "text-amber-600" : "text-red-500";
+                  const bar = pct >= 80 ? "bg-green-500" : pct >= 40 ? "bg-amber-500" : "bg-red-500";
+                  return (
+                    <Card>
+                      <CardHeader className="pb-1">
+                        <CardDescription className="flex items-center gap-1.5">
+                          <Clapperboard className="h-3.5 w-3.5" /> Reels Today
+                        </CardDescription>
+                        <CardTitle className={`text-3xl font-bold ${color}`}>
+                          {n} <span className="text-base font-normal text-muted-foreground">/ {target}</span>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="pt-0 pb-4">
+                        <div className="h-2 bg-muted rounded-full overflow-hidden">
+                          <div className={`h-full ${bar} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1.5">
+                          {pct >= 80 ? "Target reached!" : pct >= 40 ? `${target - n} more to reach daily goal` : `Daily target: ${target} reels`}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  );
+                })()}
+              </div>
+            </div>
+
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -863,6 +948,40 @@ const Admin = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2">
                 <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
+
+                  {/* Breaking Mode / Full Article toggle */}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBreakingMode(false)}
+                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg border text-sm font-medium transition-colors ${
+                        !breakingMode
+                          ? "border-violet-600 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:border-violet-500"
+                          : "border-border text-muted-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      <Pencil className="h-4 w-4" /> Full Article
+                      <span className="text-[10px] opacity-70">300+ words</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBreakingMode(true)}
+                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg border text-sm font-medium transition-colors ${
+                        breakingMode
+                          ? "border-red-600 bg-red-50 text-red-700 dark:bg-red-950/30 dark:border-red-500"
+                          : "border-border text-muted-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      <Zap className="h-4 w-4" /> Breaking Flash
+                      <span className="text-[10px] opacity-70">30-50 words</span>
+                    </button>
+                  </div>
+                  {breakingMode && (
+                    <div className="text-xs bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2 text-red-700 dark:text-red-400">
+                      🔴 Breaking mode: Category auto-set to அவசரம் · Excerpt is the content · Fast publish
+                    </div>
+                  )}
+
                   <Card>
                     <CardHeader>
                       <CardTitle className="font-heading text-lg uppercase">
@@ -926,28 +1045,44 @@ const Admin = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="excerpt">Excerpt</Label>
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="excerpt">
+                            {breakingMode ? "Flash Excerpt *" : "Excerpt"}
+                          </Label>
+                          {breakingMode && (
+                            <Badge
+                              variant="outline"
+                              className={`text-xs ${excerptWordCount > 60 ? "border-red-500 text-red-600 bg-red-50" : "border-muted-foreground text-muted-foreground"}`}
+                            >
+                              {excerptWordCount} words{excerptWordCount > 60 ? " — too long!" : " / 60 max"}
+                            </Badge>
+                          )}
+                        </div>
                         <Textarea
                           id="excerpt"
-                          rows={2}
+                          rows={breakingMode ? 4 : 2}
+                          required={breakingMode}
                           value={form.excerpt}
                           onChange={(e) => setForm((p) => ({ ...p, excerpt: e.target.value }))}
-                          placeholder="சுருக்கமான விளக்கம்..."
+                          placeholder={breakingMode ? "30–50 word breaking flash in Tamil..." : "சுருக்கமான விளக்கம்..."}
+                          className={breakingMode && excerptWordCount > 60 ? "border-red-400 focus-visible:ring-red-400" : ""}
                         />
                       </div>
 
-                      <div className="space-y-2">
-                        <Label htmlFor="content">Content *</Label>
-                        <Textarea
-                          id="content"
-                          rows={12}
-                          required
-                          value={form.content}
-                          onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))}
-                          placeholder="முழு செய்தி உள்ளடக்கம்..."
-                          className="font-mono text-sm"
-                        />
-                      </div>
+                      {!breakingMode && (
+                        <div className="space-y-2">
+                          <Label htmlFor="content">Content *</Label>
+                          <Textarea
+                            id="content"
+                            rows={12}
+                            required
+                            value={form.content}
+                            onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))}
+                            placeholder="முழு செய்தி உள்ளடக்கம்..."
+                            className="font-mono text-sm"
+                          />
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
 
@@ -1042,8 +1177,20 @@ const Admin = () => {
                       )}
 
                       <div className="flex gap-3 pt-2">
-                        <Button type="submit" disabled={saving} className="flex-1">
-                          {saving ? "சேமிக்கப்படுகிறது..." : form.is_published ? "Publish Article" : form.scheduled_at ? "Schedule Article" : "Save Draft"}
+                        <Button
+                          type="submit"
+                          disabled={saving}
+                          className={`flex-1 ${breakingMode ? "bg-red-600 hover:bg-red-700 text-white" : ""}`}
+                        >
+                          {saving
+                            ? "சேமிக்கப்படுகிறது..."
+                            : breakingMode
+                              ? "🔴 Flash Publish"
+                              : form.is_published
+                                ? "Publish Article"
+                                : form.scheduled_at
+                                  ? "Schedule Article"
+                                  : "Save Draft"}
                         </Button>
                         <Button type="button" variant="outline" onClick={resetForm}>
                           Cancel
@@ -1088,17 +1235,24 @@ const Admin = () => {
                         <CardHeader className="pb-2 pt-3 px-4">
                           <CardTitle className="text-sm flex items-center gap-2">
                             🎬 Reels Script
-                            <button
-                              type="button"
-                              className="ml-auto text-xs text-muted-foreground hover:text-foreground transition-colors"
-                              onClick={() => { void navigator.clipboard.writeText(aiReelsScript); toast({ title: "Reels script copied!" }); }}
-                            >
-                              Copy
-                            </button>
                           </CardTitle>
                         </CardHeader>
-                        <CardContent className="px-4 pb-3">
-                          <pre className="text-xs whitespace-pre-wrap font-sans text-muted-foreground border-l-2 border-red-400 pl-3">{aiReelsScript}</pre>
+                        <CardContent className="px-4 pb-3 space-y-2">
+                          <Textarea
+                            readOnly
+                            rows={8}
+                            value={aiReelsScript}
+                            className="text-xs font-mono resize-none border-l-2 border-red-400 rounded-l-none focus-visible:ring-0"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="w-full border-red-300 text-red-700 hover:bg-red-50"
+                            onClick={() => { void navigator.clipboard.writeText(aiReelsScript); toast({ title: "Reels script copied!" }); }}
+                          >
+                            Copy Script
+                          </Button>
                         </CardContent>
                       </Card>
                     )}
@@ -1106,18 +1260,28 @@ const Admin = () => {
                       <Card className="border-yellow-200 dark:border-yellow-800">
                         <CardHeader className="pb-2 pt-3 px-4">
                           <CardTitle className="text-sm flex items-center gap-2">
-                            🎨 Image Prompt (DALL·E / Ideogram)
-                            <button
-                              type="button"
-                              className="ml-auto text-xs text-muted-foreground hover:text-foreground transition-colors"
-                              onClick={() => { void navigator.clipboard.writeText(aiImagePrompt); toast({ title: "Image prompt copied!" }); }}
-                            >
-                              Copy
-                            </button>
+                            🎨 Image Prompt
                           </CardTitle>
                         </CardHeader>
-                        <CardContent className="px-4 pb-3">
-                          <pre className="text-xs whitespace-pre-wrap font-sans text-muted-foreground">{aiImagePrompt}</pre>
+                        <CardContent className="px-4 pb-3 space-y-2">
+                          <Textarea
+                            readOnly
+                            rows={4}
+                            value={aiImagePrompt}
+                            className="text-xs font-mono resize-none focus-visible:ring-0"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="w-full border-yellow-400 text-yellow-700 hover:bg-yellow-50"
+                            onClick={() => { void navigator.clipboard.writeText(aiImagePrompt); toast({ title: "Image prompt copied!" }); }}
+                          >
+                            Copy Prompt
+                          </Button>
+                          <p className="text-[11px] text-muted-foreground text-center">
+                            Paste into DALL·E / Midjourney / Ideogram to generate cover art
+                          </p>
                         </CardContent>
                       </Card>
                     )}
