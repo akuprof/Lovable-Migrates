@@ -336,7 +336,7 @@ const Admin = () => {
     }
   }, []);
 
-  const resetForm = () => { setForm(emptyForm); setEditingId(null); };
+  const resetForm = () => { setForm(emptyForm); setEditingId(null); setBreakingMode(false); };
 
   const handleApplyStructuredInput = () => {
     const raw = structuredInput.trim();
@@ -539,9 +539,9 @@ const Admin = () => {
       return;
     }
 
-    // Breaking mode: auto-set category to அவசரம் if blank; use excerpt as content
+    // Breaking mode: auto-set category to அவசரம் if blank; always use excerpt as content
     const finalCategory = breakingMode && !form.category.trim() ? "அவசரம்" : form.category.trim();
-    const finalContent = breakingMode && !form.content.trim() ? form.excerpt.trim() : form.content.trim();
+    const finalContent = breakingMode ? form.excerpt.trim() : form.content.trim();
 
     const keywordArray = form.meta_keywords.split(",").map((k) => k.trim()).filter(Boolean);
     const isScheduled = !form.is_published && form.scheduled_at.trim() !== "";
