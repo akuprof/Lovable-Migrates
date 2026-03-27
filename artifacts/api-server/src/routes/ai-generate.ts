@@ -303,7 +303,7 @@ Return this exact JSON:
   "category": "அவசரம்",
   "excerpt": "30-50 word breaking flash in Tamil",
   "content": "30-50 word breaking flash in Tamil (same as excerpt for breaking mode)",
-  "reelsScript": "15-20 second urgent Tamil spoken script",
+  "reelsScript": "20-30 second urgent Tamil spoken script",
   "imagePrompt": "Full DALL-E prompt using the black-gold 9:16 BREAKING template with scene",
   "meta_title": "SEO title",
   "meta_description": "Short SEO description",
