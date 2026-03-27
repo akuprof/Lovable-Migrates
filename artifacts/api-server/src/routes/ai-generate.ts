@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { createClient } from "@supabase/supabase-js";
-import { promises as dns } from "node:dns";
+import { promises as dnsPromises } from "node:dns";
+import net from "node:net";
 import OpenAI from "openai";
 
 const router = Router();
@@ -11,42 +12,118 @@ const openai = new OpenAI({
 });
 
 // ── SSRF-safe URL validation + fetch ─────────────────────────────────────────
-// Defense-in-depth strategy:
-// 1. Only allow http/https scheme
-// 2. Block known-private hostnames by string
-// 3. DNS-resolve to IP(s) and reject any private/reserved/loopback range
-// 4. Follow redirects manually, re-validating each hop's resolved IP
-// This prevents DNS-rebinding attacks and open-redirect SSRF chains.
+//
+// Defense-in-depth:
+//   1. Only http/https allowed
+//   2. Hostname string pre-check for obvious private hostnames
+//   3. DNS resolution → every returned address run through CIDR-based private-IP
+//      check (including IPv4-mapped IPv6 normalization and full IPv6 coverage)
+//   4. Manual redirect following: redirect: "manual" + per-hop re-validation
+//      (prevents open-redirect SSRF chains)
+//   5. Fail-closed on DNS errors (no fallback to insecure fetch)
 
-const PRIVATE_HOSTNAME_RE = /^(localhost|ip-169-254-169-254|metadata\.google\.internal)$/i;
+// ── IPv4 CIDR helpers ─────────────────────────────────────────────────────────
 
-const PRIVATE_IP_RE = new RegExp(
-  "^(127\\.|10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.|169\\.254\\.|::1$|fc00:|fd[0-9a-f]{2}|0\\.0\\.0\\.0$)",
-  "i"
-);
+function ipv4ToInt(ip: string): number {
+  return ip.split(".").reduce((acc, octet) => (acc * 256 + Number(octet)) >>> 0, 0);
+}
+
+function inIpv4Cidr(ipInt: number, cidrBase: string, prefixLen: number): boolean {
+  const mask = prefixLen === 0 ? 0 : (0xffffffff << (32 - prefixLen)) >>> 0;
+  return (ipInt & mask) === (ipv4ToInt(cidrBase) & mask);
+}
+
+const PRIVATE_IPV4_CIDRS: Array<[string, number]> = [
+  ["0.0.0.0",         8],   // IANA "this" network
+  ["10.0.0.0",        8],   // RFC 1918
+  ["100.64.0.0",     10],   // Shared address space (RFC 6598)
+  ["127.0.0.0",       8],   // Loopback
+  ["169.254.0.0",    16],   // Link-local / AWS metadata
+  ["172.16.0.0",     12],   // RFC 1918
+  ["192.0.0.0",      24],   // IANA special-purpose
+  ["192.168.0.0",    16],   // RFC 1918
+  ["198.18.0.0",     15],   // Benchmark testing (RFC 2544)
+  ["198.51.100.0",   24],   // Documentation (RFC 5737)
+  ["203.0.113.0",    24],   // Documentation (RFC 5737)
+  ["224.0.0.0",       4],   // Multicast (RFC 3171)
+  ["240.0.0.0",       4],   // Reserved (RFC 1112)
+  ["255.255.255.255", 32],  // Broadcast
+];
+
+function isPrivateIpv4(ip: string): boolean {
+  if (!net.isIPv4(ip)) return false;
+  const n = ipv4ToInt(ip);
+  return PRIVATE_IPV4_CIDRS.some(([base, bits]) => inIpv4Cidr(n, base, bits));
+}
+
+// ── IPv6 private-range check ──────────────────────────────────────────────────
+//
+// Covers loopback, unspecified, link-local (fe80::/10), unique-local (fc00::/7),
+// IPv4-mapped (::ffff:x/96), IPv4-compat (::x/96), multicast (ff00::/8),
+// and 6to4 for private IPv4 (2002::/16 + private sub-prefix).
+// For brevity we normalise via hex prefix checks on the expanded form.
+
+function normalizeIpv4MappedIpv6(ip: string): { isV4Mapped: true; v4: string } | { isV4Mapped: false } {
+  const lower = ip.toLowerCase();
+  // ::ffff:a.b.c.d  — standard IPv4-mapped
+  const m1 = lower.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (m1) return { isV4Mapped: true, v4: m1[1] };
+  // ::ffff:0:a.b.c.d  — SIIT mapped (RFC 6052-ish)
+  const m2 = lower.match(/^::ffff:0:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (m2) return { isV4Mapped: true, v4: m2[1] };
+  // ::a.b.c.d  — IPv4-compatible (deprecated, treat as private if v4 is private)
+  const m3 = lower.match(/^::(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (m3) return { isV4Mapped: true, v4: m3[1] };
+  return { isV4Mapped: false };
+}
+
+function isPrivateIpv6(ip: string): boolean {
+  if (!net.isIPv6(ip)) return false;
+  const lower = ip.toLowerCase();
+
+  // Resolve IPv4-mapped forms first — treat as IPv4 for range checks
+  const mapped = normalizeIpv4MappedIpv6(lower);
+  if (mapped.isV4Mapped) return isPrivateIpv4(mapped.v4);
+
+  // Loopback ::1
+  if (lower === "::1") return true;
+  // Unspecified ::
+  if (lower === "::") return true;
+  // Link-local fe80::/10 (first 10 bits = 1111 1110 10)
+  // hex prefixes: fe80..feb  (fea? only if bit 10=0 which is fe9/fea)
+  // Correct: fe80::/10 covers fe80:: to febf::
+  const prefix2 = lower.slice(0, 4);
+  if (prefix2 >= "fe80" && prefix2 <= "febf") return true;
+  // Unique local fc00::/7 — covers fc and fd
+  const prefix1 = lower.slice(0, 2);
+  if (prefix1 === "fc" || prefix1 === "fd") return true;
+  // Multicast ff00::/8
+  if (prefix1 === "ff") return true;
+  // 6to4 2002::/16 — only private if embedded IPv4 is private
+  if (lower.startsWith("2002:")) {
+    // Embedded IPv4 is in bytes 3-6 of the address: 2002:aabb:ccdd:: → a.a.b.b.c.c.d.d
+    const m = lower.match(/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4}):/);
+    if (m) {
+      const part1 = parseInt(m[1].padStart(4, "0"), 16);
+      const part2 = parseInt(m[2].padStart(4, "0"), 16);
+      const reconstructed = `${part1 >> 8}.${part1 & 0xff}.${part2 >> 8}.${part2 & 0xff}`;
+      if (isPrivateIpv4(reconstructed)) return true;
+    }
+  }
+  return false;
+}
+
+// ── Master private-IP check ───────────────────────────────────────────────────
 
 function isPrivateIp(ip: string): boolean {
-  return PRIVATE_IP_RE.test(ip);
+  if (net.isIPv4(ip)) return isPrivateIpv4(ip);
+  if (net.isIPv6(ip)) return isPrivateIpv6(ip);
+  return true; // unrecognised format → fail closed
 }
 
-async function validateHostname(hostname: string): Promise<{ ok: boolean; reason?: string }> {
-  const host = hostname.toLowerCase();
-  if (PRIVATE_HOSTNAME_RE.test(host)) {
-    return { ok: false, reason: "Hostname not allowed" };
-  }
-  // Resolve DNS to catch domains that point at private IPs (DNS rebinding protection)
-  try {
-    const records = await dns.lookup(host, { all: true });
-    for (const { address } of records) {
-      if (isPrivateIp(address)) {
-        return { ok: false, reason: `Resolved to private/reserved IP: ${address}` };
-      }
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, reason: "Could not resolve hostname" };
-  }
-}
+// ── URL validation ────────────────────────────────────────────────────────────
+
+const PRIVATE_HOSTNAME_RE = /^(localhost|ip-169-254-169-254|metadata\.google\.internal)$/i;
 
 async function validateUrl(raw: string): Promise<{ ok: true; url: URL } | { ok: false; reason: string }> {
   let parsed: URL;
@@ -55,19 +132,40 @@ async function validateUrl(raw: string): Promise<{ ok: true; url: URL } | { ok: 
   } catch {
     return { ok: false, reason: "Invalid URL" };
   }
+
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return { ok: false, reason: "Only http/https URLs are allowed" };
   }
-  const check = await validateHostname(parsed.hostname);
-  if (!check.ok) {
-    return { ok: false, reason: check.reason ?? "Host not allowed" };
+
+  const host = parsed.hostname.toLowerCase();
+
+  if (PRIVATE_HOSTNAME_RE.test(host)) {
+    return { ok: false, reason: "Hostname not allowed" };
   }
+
+  // Resolve DNS (fail closed: reject if resolution fails)
+  let records: { address: string }[];
+  try {
+    records = await dnsPromises.lookup(host, { all: true, verbatim: true });
+  } catch {
+    return { ok: false, reason: "Could not resolve hostname" };
+  }
+
+  if (!records.length) {
+    return { ok: false, reason: "Hostname resolves to no addresses" };
+  }
+
+  for (const { address } of records) {
+    if (isPrivateIp(address)) {
+      return { ok: false, reason: `Hostname resolves to private/reserved IP: ${address}` };
+    }
+  }
+
   return { ok: true, url: parsed };
 }
 
-// Manually follow redirects (max 5 hops), re-validating each hop.
-// Using redirect: "manual" prevents the native fetch from silently following
-// redirects to internal targets without our knowledge.
+// ── Safe URL fetch with manual redirect revalidation ─────────────────────────
+
 async function safeUrlFetch(startUrl: URL): Promise<string | null> {
   let current = startUrl;
   const MAX_REDIRECTS = 5;
@@ -79,11 +177,11 @@ async function safeUrlFetch(startUrl: URL): Promise<string | null> {
       redirect: "manual",
     });
 
-    // Redirect — manually validate and follow
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get("location");
       if (!location) break;
-      const next = new URL(location, current); // resolve relative redirects
+
+      const next = new URL(location, current);
       const nextCheck = await validateUrl(next.toString());
       if (!nextCheck.ok) {
         throw new Error(`Redirect blocked: ${nextCheck.reason}`);
@@ -95,12 +193,13 @@ async function safeUrlFetch(startUrl: URL): Promise<string | null> {
     if (res.ok) {
       return await res.text();
     }
-    break; // non-ok, non-redirect
+    break;
   }
   return null;
 }
 
 // ── Supabase JWT auth ─────────────────────────────────────────────────────────
+
 async function requireAuth(
   req: Parameters<Parameters<typeof router.post>[1]>[0],
   res: Parameters<Parameters<typeof router.post>[1]>[1]
@@ -248,11 +347,9 @@ router.post("/ai/generate", async (req, res) => {
         input = `URL: ${sourceUrl}${input ? `\n\nNotes: ${input}` : ""}`;
       }
     } catch (err) {
-      // If safeUrlFetch throws (e.g. redirect blocked), fail the request
       if (err instanceof Error && err.message.startsWith("Redirect blocked:")) {
         return res.status(400).json({ error: err.message });
       }
-      // Network errors: proceed with text-only input
       input = `URL: ${sourceUrl}${input ? `\n\nNotes: ${input}` : ""}`;
     }
   }
