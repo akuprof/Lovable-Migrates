@@ -2,14 +2,45 @@ import { Router } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { promises as dnsPromises } from "node:dns";
 import net from "node:net";
-import OpenAI from "openai";
 
 const router = Router();
 
-const openai = new OpenAI({
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY || "dummy",
-});
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY ?? "";
+const GEMINI_MODEL = "gemini-2.0-flash";
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+
+async function callGemini(systemPrompt: string, userPrompt: string): Promise<string> {
+  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY not configured");
+
+  const res = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      generationConfig: {
+        maxOutputTokens: 2048,
+        temperature: 0.7,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Gemini API error ${res.status}: ${err}`);
+  }
+
+  const json = await res.json() as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    error?: { message?: string };
+  };
+
+  if (json.error) throw new Error(`Gemini error: ${json.error.message}`);
+
+  const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  return text.trim();
+}
 
 // ── SSRF-safe URL validation + fetch ─────────────────────────────────────────
 //
@@ -355,16 +386,10 @@ router.post("/ai/generate", async (req, res) => {
   }
 
   try {
-    const completion = await openai.chat.completions.create({
-      model: "gpt-5-mini",
-      max_completion_tokens: 2048,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: mode === "breaking" ? BREAKING_MODE_USER(input) : FULL_MODE_USER(input) },
-      ],
-    });
-
-    const raw = completion.choices[0]?.message?.content?.trim() || "{}";
+    const raw = await callGemini(
+      SYSTEM_PROMPT,
+      mode === "breaking" ? BREAKING_MODE_USER(input) : FULL_MODE_USER(input)
+    );
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(raw);
