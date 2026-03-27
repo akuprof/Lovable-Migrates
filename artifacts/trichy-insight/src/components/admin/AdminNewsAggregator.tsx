@@ -325,7 +325,7 @@ export default function AdminNewsAggregator() {
           <div className="flex flex-wrap gap-4 text-sm">
             <span className="text-green-600 font-medium">{totalSaved} new articles saved</span>
             {(totalFiltered ?? 0) > 0 && (
-              <span className="text-orange-600">{totalFiltered} filtered (not Trichy)</span>
+              <span className="text-orange-600">{totalFiltered} articles filtered — not Trichy relevant</span>
             )}
             {(totalHeld ?? 0) > 0 && (
               <span className="text-amber-600">⚠️ {totalHeld} on hold — review before publish</span>

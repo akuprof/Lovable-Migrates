@@ -437,8 +437,7 @@ const Admin = () => {
       }));
       setAiReelsScript(ai.reelsScript?.trim() || "");
       setAiImagePrompt(ai.imagePrompt?.trim() || "");
-      toast({ title: "AI content generated!", description: "Editor tab-ல் content fill ஆகியிருக்கு. Reels script + Image prompt ready." });
-      setActiveTab("editor");
+      toast({ title: "AI content generated!", description: "Reels script + Image prompt ready below. Editor tab-ல் full article fill ஆகியிருக்கு." });
     } catch (err) {
       toast({ title: "AI generation தோல்வி", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     }
