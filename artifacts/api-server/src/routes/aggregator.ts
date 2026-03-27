@@ -256,7 +256,7 @@ router.post("/aggregator/fetch", async (req, res) => {
 
         // 4. Sensitive content flag
         const sensitive = isSensitive(item.title, item.description);
-        const excerptPrefix = sensitive ? "⚠️ HOLD — Review before publish: " : "";
+        const excerptPrefix = sensitive ? "⚠️ HOLD: " : "";
 
         const slug = slugify(item.title);
 
