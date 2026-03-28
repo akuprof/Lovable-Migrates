@@ -35,8 +35,8 @@ outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "PORT=22147 pnpm --filter @workspace/trichy-insight run dev"
-waitForPort = 22147
+args = "PORT=5173 pnpm --filter @workspace/trichy-insight run dev"
+waitForPort = 5173
 
 [agent]
 stack = "PNPM_WORKSPACE"
