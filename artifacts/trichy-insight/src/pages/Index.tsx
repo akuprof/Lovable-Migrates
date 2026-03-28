@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import Navbar from "@/components/Navbar";
 import HeroSection from "@/components/HeroSection";
 import YouTubeLiveSection from "@/components/YouTubeLiveSection";
+import HLSLiveSection from "@/components/HLSLiveSection";
 import LatestNews from "@/components/LatestNews";
 import CategorySection from "@/components/CategorySection";
 import RateCard from "@/components/RateCard";
@@ -29,6 +30,7 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       <Navbar />
       <HeroSection />
+      <HLSLiveSection streamKey="trichy" />
       <YouTubeLiveSection />
       <LatestNews />
       <CategorySection />

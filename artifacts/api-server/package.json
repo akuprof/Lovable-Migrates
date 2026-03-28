@@ -17,6 +17,7 @@
     "cors": "^2",
     "drizzle-orm": "catalog:",
     "express": "^5",
+    "node-media-server": "^4.2.4",
     "openai": "^6.33.0",
     "pino": "^9",
     "pino-http": "^10"
