@@ -8,6 +8,7 @@ import facebookRouter from "./facebook";
 import rssRouter from "./rss";
 import aggregatorRouter from "./aggregator";
 import aiGenerateRouter from "./ai-generate";
+import liveRouter from "./live";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(facebookRouter);
 router.use(rssRouter);
 router.use(aggregatorRouter);
 router.use(aiGenerateRouter);
+router.use(liveRouter);
 
 export default router;

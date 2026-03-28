@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { startMediaServer } from "./lib/media-server";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +23,11 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  try {
+    startMediaServer();
+    logger.info({ rtmpPort: 1935 }, "RTMP media server started");
+  } catch (err) {
+    logger.warn({ err }, "RTMP media server failed to start (non-fatal)");
+  }
 });

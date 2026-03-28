@@ -72,5 +72,8 @@
     "vaul": "^0.9.9",
     "vite": "catalog:",
     "zod": "catalog:"
+  },
+  "dependencies": {
+    "hls.js": "^1.6.15"
   }
 }
