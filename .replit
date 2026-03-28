@@ -29,6 +29,7 @@ timeoutMs = 20000
 
 [userenv.shared]
 FACEBOOK_APP_ID = "4da1a82c2549399bc7b6b6abb094aec9"
+gemini_api = "AIzaSyDlJEp43pcEyAoE2UtbCXDRQDGB-is0w6I"
 
 [nix]
 channel = "stable-25_05"

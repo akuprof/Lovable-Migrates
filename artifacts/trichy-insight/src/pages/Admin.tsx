@@ -30,6 +30,7 @@ import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
 import { loadDirectChannels, publishToDirectChannels, saveDirectChannelsToDB } from "@/lib/channel-publish";
+import { loadSiteSettingsDB, saveSiteSettingsToDB, extractYouTubeId } from "@/lib/site-settings";
 
 type NewsPost = Tables<"news_posts"> & {
   video_url?: string | null;
@@ -140,6 +141,8 @@ const Admin = () => {
 
   const [socialSettings, setSocialSettings] = useState<SocialPublishSettings | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState("");
+  const [ytLiveUrl, setYtLiveUrl] = useState("");
+  const [savingYtLive, setSavingYtLive] = useState(false);
   const [secretTokenInput, setSecretTokenInput] = useState("");
   const [socialEnabled, setSocialEnabled] = useState(true);
   const [savingSocialSettings, setSavingSocialSettings] = useState(false);
@@ -242,6 +245,7 @@ const Admin = () => {
     if (authLoading) return;
     if (!user) { setCheckingRole(false); setLoadingPosts(false); return; }
     void fetchAdminState(user.id);
+    loadSiteSettingsDB().then((s) => setYtLiveUrl(s.youtubeLiveUrl)).catch(() => {});
   }, [authLoading, user?.id]);
 
   // Meta OAuth callback — handles both Instagram and Facebook ?code= redirects
@@ -512,6 +516,18 @@ const Admin = () => {
       toast({ title: "Social settings saved" });
     }
     setSavingSocialSettings(false);
+  };
+
+  const handleSaveYtLive = async () => {
+    setSavingYtLive(true);
+    try {
+      await saveSiteSettingsToDB({ youtubeLiveUrl: ytLiveUrl.trim() });
+      toast({ title: ytLiveUrl.trim() ? "YouTube Live URL சேமிக்கப்பட்டது" : "YouTube Live நீக்கப்பட்டது" });
+    } catch {
+      toast({ title: "சேமிக்க முடியவில்லை (DB)", description: "URL locally saved.", variant: "destructive" });
+    } finally {
+      setSavingYtLive(false);
+    }
   };
 
   const handleSocialPushResult = (result: { success: boolean; skipped: boolean; error: string | null }) => {
@@ -1332,8 +1348,66 @@ const Admin = () => {
           <TabsContent value="settings" className="space-y-6">
             <div>
               <h2 className="font-heading text-xl uppercase">Settings</h2>
-              <p className="text-muted-foreground text-sm mt-1">Social auto-post webhook and publishing configuration.</p>
+              <p className="text-muted-foreground text-sm mt-1">Social auto-post webhook, YouTube Live, and publishing configuration.</p>
             </div>
+
+            {/* ── YouTube Live ───────────────────────────────── */}
+            <Card className="max-w-xl border-red-200 dark:border-red-900">
+              <CardHeader>
+                <CardTitle className="font-heading text-lg uppercase flex items-center gap-2">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600" />
+                  </span>
+                  YouTube Live Embed
+                </CardTitle>
+                <CardDescription>
+                  Home page-ல் நேரலை embed செய்ய YouTube URL அல்லது Video ID paste செய்யவும்.
+                  URL நீக்கினால் section மறைந்து போகும்.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="yt-live-url">YouTube Live URL or Video ID</Label>
+                  <Input
+                    id="yt-live-url"
+                    value={ytLiveUrl}
+                    onChange={(e) => setYtLiveUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/live/VIDEO_ID அல்லது youtu.be/..."
+                    disabled={savingYtLive}
+                  />
+                  {ytLiveUrl.trim() && (
+                    <p className={`text-xs ${extractYouTubeId(ytLiveUrl) ? "text-green-600" : "text-red-500"}`}>
+                      {extractYouTubeId(ytLiveUrl)
+                        ? `✓ Video ID: ${extractYouTubeId(ytLiveUrl)} — home page-ல் காட்டப்படும்`
+                        : "⚠ YouTube URL அல்லது ID அங்கீகரிக்கப்படவில்லை"}
+                    </p>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <Button onClick={() => void handleSaveYtLive()} disabled={savingYtLive} className="flex-1">
+                    {savingYtLive ? "சேமிக்கப்படுகிறது..." : ytLiveUrl.trim() ? "Save & Go Live" : "Save (Remove Live)"}
+                  </Button>
+                  {ytLiveUrl.trim() && (
+                    <Button variant="outline" onClick={() => { setYtLiveUrl(""); }} className="text-red-600 border-red-300 hover:bg-red-50">
+                      Clear
+                    </Button>
+                  )}
+                </div>
+
+                <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground">Supabase SQL (one-time setup):</p>
+                  <pre className="bg-background rounded p-2 text-[11px] overflow-x-auto border">{`create table if not exists site_settings (
+  id integer primary key default 1,
+  youtube_live_url text default '',
+  updated_at timestamptz default now()
+);
+insert into site_settings (id) values (1) on conflict (id) do nothing;`}</pre>
+                  <p>இந்த SQL-ஐ Supabase SQL Editor-ல் ஒரே ஒரு முறை run செய்யவும்.
+                     Table இல்லாமலும் URL locally cached ஆகும்.</p>
+                </div>
+              </CardContent>
+            </Card>
 
             <Card className="max-w-xl">
               <CardHeader>
