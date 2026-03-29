@@ -10,6 +10,7 @@ import aggregatorRouter from "./aggregator";
 import aiGenerateRouter from "./ai-generate";
 import liveRouter from "./live";
 import gptRouter from "./gpt";
+import seedRouter from "./seed";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(aggregatorRouter);
 router.use(aiGenerateRouter);
 router.use(liveRouter);
 router.use(gptRouter);
+router.use(seedRouter);
 
 export default router;
