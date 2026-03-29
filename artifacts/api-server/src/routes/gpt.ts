@@ -166,9 +166,63 @@ router.put("/gpt/articles/:id", requireApiKey, async (req: Request, res: Respons
   }
 });
 
-// ── /api/gpt/full-publish ─────────────────────────────────────────────────────
-// Used by Custom GPT: receives title, content, summary, category,
-// image_prompt, reel_script → saves as published → returns { success, articleId }
+// ── Auto social + sitemap helpers ─────────────────────────────────────────
+
+async function autoPostFacebook(article: {
+  title: string; slug: string; excerpt: string | null; cover_image_url?: string | null;
+}): Promise<void> {
+  const token = process.env.Facebook_Page_Access_Token;
+  const pageId = process.env.Facebook_page_Id;
+  if (!token || !pageId) return;
+
+  const siteUrl = (process.env.SITE_URL ?? "https://trichyinsight.online").replace(/\/$/, "");
+  const articleUrl = `${siteUrl}/news/${article.slug}`;
+  const caption = [
+    `📰 ${article.title}`,
+    article.excerpt ? `\n${article.excerpt}` : "",
+    `\n🔗 ${articleUrl}`,
+    `\n\n— Trichy Insight`,
+  ].filter(Boolean).join("");
+
+  try {
+    const endpoint = article.cover_image_url
+      ? `https://graph.facebook.com/v21.0/${pageId}/photos`
+      : `https://graph.facebook.com/v21.0/${pageId}/feed`;
+    const body = article.cover_image_url
+      ? { url: article.cover_image_url, caption, access_token: token }
+      : { message: caption, link: articleUrl, access_token: token };
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    const json = await res.json() as { id?: string; error?: { message: string } };
+    if (!res.ok || json.error) {
+      console.warn("[gpt/full-publish] FB auto-post failed:", json.error?.message ?? `HTTP ${res.status}`);
+    } else {
+      console.log("[gpt/full-publish] FB auto-post ok, id:", json.id);
+    }
+  } catch (e) {
+    console.warn("[gpt/full-publish] FB auto-post error:", e instanceof Error ? e.message : e);
+  }
+}
+
+async function pingGoogleNews(slug: string): Promise<void> {
+  const siteUrl = (process.env.SITE_URL ?? "https://trichyinsight.online").replace(/\/$/, "");
+  const sitemapUrl = encodeURIComponent(`${siteUrl}/sitemap.xml`);
+  try {
+    const r = await fetch(`https://www.google.com/ping?sitemap=${sitemapUrl}`, {
+      signal: AbortSignal.timeout(8000),
+    });
+    console.log(`[gpt/full-publish] Google News sitemap ping: ${r.status} for slug=${slug}`);
+  } catch (e) {
+    console.warn("[gpt/full-publish] Google sitemap ping failed:", e instanceof Error ? e.message : e);
+  }
+}
+
+// ── /api/gpt/full-publish ─────────────────────────────────────────────────
 router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Response) => {
   try {
     const {
@@ -178,6 +232,7 @@ router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Respon
       category,
       image_prompt,
       reel_script,
+      cover_image_url,
     } = req.body as {
       title?: string;
       content?: string;
@@ -185,6 +240,7 @@ router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Respon
       category?: string;
       image_prompt?: string;
       reel_script?: string;
+      cover_image_url?: string;
     };
 
     if (!title || !content || !category) {
@@ -202,6 +258,7 @@ router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Respon
         category,
         slug,
         excerpt: summary ?? null,
+        cover_image_url: cover_image_url ?? null,
         meta_description: image_prompt ? `[image_prompt] ${image_prompt}` : null,
         is_published: true,
         published_at: new Date().toISOString(),
@@ -214,17 +271,33 @@ router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Respon
       return res.status(500).json({ error: error.message });
     }
 
-    // Log reel script for future automation (does not block response)
+    // Log reel script
     if (reel_script) {
       console.log(`[gpt/full-publish] reel_script for article ${data.id}:`, reel_script.slice(0, 100));
     }
 
-    return res.status(201).json({
+    // Respond immediately, then fire social + Google News async
+    res.status(201).json({
       success: true,
       articleId: data.id,
       slug: data.slug,
       admin_url: `${process.env.SITE_URL ?? ""}/admin`,
+      auto_social: {
+        facebook: !!(process.env.Facebook_Page_Access_Token && process.env.Facebook_page_Id),
+        google_news_ping: true,
+      },
     });
+
+    // Fire-and-forget (non-blocking)
+    void autoPostFacebook({
+      title,
+      slug: data.slug,
+      excerpt: summary ?? null,
+      cover_image_url: cover_image_url ?? null,
+    });
+    void pingGoogleNews(data.slug);
+
+    return;
   } catch (err) {
     return res.status(500).json({ error: err instanceof Error ? err.message : "Internal error" });
   }

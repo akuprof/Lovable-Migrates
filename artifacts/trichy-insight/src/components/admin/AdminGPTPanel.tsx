@@ -134,8 +134,62 @@ const CURL_FULL_PUBLISH = (siteUrl: string) =>
     "reel_script": "திருச்சியில் இப்போ நடந்த சம்பவம்..."
   }'`;
 
+const JSON_TEMPLATES = [
+  {
+    label: "Accident / விபத்து",
+    color: "text-red-500",
+    json: JSON.stringify({
+      title: "திருச்சி மணலூர் சாலையில் கோர விபத்து: 2 பேர் பலி",
+      content: "திருச்சி மணலூர் தேசிய நெடுஞ்சாலையில் இன்று அதிகாலை ஒரு கார் மற்றும் லாரி நேருக்கு நேர் மோதின. இந்த விபத்தில் கார் பயணிகளான 2 பேர் உடனடியாக உயிரிழந்தனர்...\n\n[300+ words full article in Tamil here]",
+      summary: "திருச்சி மணலூரில் கோர சாலை விபத்தில் 2 பேர் உயிரிழந்தனர். காயமடைந்த 3 பேர் மருத்துவமனையில் அனுமதிக்கப்பட்டனர்.",
+      category: "விபத்து",
+      cover_image_url: "https://example.com/accident-image.jpg",
+      image_prompt: "Breaking news black and gold 9:16 Tamil news poster, accident scene on highway, emergency vehicles, dramatic lighting",
+      reel_script: "திருச்சியில் இன்று அதிகாலை நடந்த கோர விபத்தில் இரண்டு பேர் உயிரிழந்தனர். மணலூர் தேசிய நெடுஞ்சாலையில்..."
+    }, null, 2),
+  },
+  {
+    label: "Politics / அரசியல்",
+    color: "text-blue-500",
+    json: JSON.stringify({
+      title: "திருச்சி மாவட்டத்தில் புதிய திட்டம் தொடங்கியது: அமைச்சர் அறிவிப்பு",
+      content: "திருச்சி மாவட்டத்தில் கிராம மக்களுக்காக புதிய நலத்திட்டம் இன்று அமைச்சரால் தொடங்கி வைக்கப்பட்டது...\n\n[300+ words full article in Tamil here]",
+      summary: "திருச்சி மாவட்ட மக்களுக்கான புதிய நலத்திட்டத்தை அமைச்சர் இன்று தொடக்கி வைத்தார். 500 குடும்பங்கள் பயனடைவர்.",
+      category: "அரசியல்",
+      image_prompt: "Official government scheme launch, Tamil Nadu, formal event stage with banner, gold border news poster 9:16",
+      reel_script: "திருச்சி மாவட்ட மக்களுக்கு அரசு புதிய திட்டம். இதனால் 500 குடும்பங்கள் நேரடி பயன் பெறுவர்..."
+    }, null, 2),
+  },
+  {
+    label: "Crime / குற்றம்",
+    color: "text-orange-500",
+    json: JSON.stringify({
+      title: "திருச்சியில் நகை கடை கொள்ளை: 3 பேர் கைது",
+      content: "திருச்சி நகரின் மத்திய பகுதியில் உள்ள நகை கடையில் நேற்று இரவு திடீர் கொள்ளை நடந்தது. சுமார் 10 லட்சம் மதிப்பிலான நகைகள் கொள்ளை போனதாக கடை உரிமையாளர் புகார் அளித்தார்...\n\n[300+ words full article in Tamil here]",
+      summary: "திருச்சி நகர் நகை கடையில் 10 லட்சம் மதிப்பிலான நகைகள் கொள்ளை. 3 கொள்ளையர்கள் போலீஸால் கைது செய்யப்பட்டனர்.",
+      category: "குற்றம்",
+      image_prompt: "Crime alert red and black Tamil news poster 9:16, police investigation, jewelry heist, breaking news banner",
+      reel_script: "திருச்சியில் நடந்த நகை கடை கொள்ளையில் 3 பேர் கைது. 10 லட்சம் மதிப்பிலான நகைகள் மீட்கப்பட்டன..."
+    }, null, 2),
+  },
+  {
+    label: "General / பொது",
+    color: "text-green-500",
+    json: JSON.stringify({
+      title: "திருச்சி பொது செய்தி தலைப்பு",
+      content: "முழுமையான செய்தி உள்ளடக்கம் இங்கே. குறைந்தது 300 வார்த்தைகளில் தமிழில் எழுதவும்...\n\n[Full article body]",
+      summary: "2-3 வாக்கியங்களில் செய்தி சுருக்கம். சமூக வலைதளங்களில் பகிர்வதற்கு உகந்தது.",
+      category: "பொது",
+      cover_image_url: null,
+      image_prompt: "Black gold 9:16 Tamil news poster, city of Trichy background, clean professional typography",
+      reel_script: "20-30 வினாடிகளில் பேசக்கூடிய ஸ்கிரிப்ட். தெளிவான தமிழில் எழுதவும்."
+    }, null, 2),
+  },
+];
+
 export default function AdminGPTPanel() {
   const [copied, setCopied] = useState<string | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState(0);
 
   const copy = (text: string, label: string) => {
     void navigator.clipboard.writeText(text).then(() => {
@@ -192,6 +246,7 @@ export default function AdminGPTPanel() {
           <TabsTrigger value="setup">Setup Guide</TabsTrigger>
           <TabsTrigger value="schema">OpenAPI Schema</TabsTrigger>
           <TabsTrigger value="test">Test cURL</TabsTrigger>
+          <TabsTrigger value="templates">JSON Templates</TabsTrigger>
           <TabsTrigger value="flow">Full Flow</TabsTrigger>
         </TabsList>
 
@@ -275,6 +330,72 @@ export default function AdminGPTPanel() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="templates">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Import JSON Templates</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                Copy a category template and paste into your Custom GPT instructions as an example. Replace placeholder text with real content.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {JSON_TEMPLATES.map((t, i) => (
+                  <button
+                    key={t.label}
+                    onClick={() => setSelectedTemplate(i)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                      selectedTemplate === i
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-muted border-transparent hover:border-border"
+                    }`}
+                  >
+                    <span className={selectedTemplate === i ? "" : t.color}>{t.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Example payload — {JSON_TEMPLATES[selectedTemplate].label}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => copy(JSON_TEMPLATES[selectedTemplate].json, `tpl-${selectedTemplate}`)}
+                    className="h-7 text-xs"
+                  >
+                    {copied === `tpl-${selectedTemplate}` ? "✓ Copied!" : "Copy JSON"}
+                  </Button>
+                </div>
+                <pre className="bg-muted rounded-lg p-4 text-xs overflow-auto max-h-96 select-all whitespace-pre-wrap font-mono">
+                  {JSON_TEMPLATES[selectedTemplate].json}
+                </pre>
+              </div>
+
+              <div className="p-3 rounded-lg border border-blue-500/30 bg-blue-500/5 text-xs space-y-1">
+                <p className="font-medium text-blue-700 dark:text-blue-400">How to use these templates:</p>
+                <ol className="list-decimal list-inside text-muted-foreground space-y-1">
+                  <li>Choose the category that matches your news story</li>
+                  <li>Copy the JSON and paste it into your GPT system prompt as the output format example</li>
+                  <li>Tell your GPT: "Always output ONLY a JSON object in this exact format — no extra text"</li>
+                  <li>When your GPT publishes, the CMS auto-posts to Facebook and pings Google News</li>
+                </ol>
+              </div>
+
+              <div className="p-3 rounded-lg border border-green-500/30 bg-green-500/5 text-xs">
+                <p className="font-medium text-green-700 dark:text-green-400">Auto-triggers on publish:</p>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {["Facebook Page post", "Google News sitemap ping"].map(item => (
+                    <span key={item} className="px-2 py-0.5 rounded bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">{item}</span>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         <TabsContent value="flow">
           <Card>
             <CardHeader>
@@ -287,8 +408,10 @@ export default function AdminGPTPanel() {
                   { icon: "1️⃣", label: "Cron / trigger", desc: "GPT fetches or receives a news tip / URL" },
                   { icon: "2️⃣", label: "GPT generates JSON", desc: "Outputs strict JSON with title, content, summary, category, image_prompt, reel_script" },
                   { icon: "3️⃣", label: "POST /api/gpt/full-publish", desc: "Sends JSON to this CMS with Bearer token — article saved as PUBLISHED" },
-                  { icon: "4️⃣", label: "CMS returns articleId", desc: "Response: { success: true, articleId, slug, admin_url }" },
-                  { icon: "5️⃣", label: "Poster & Reel (future)", desc: "image_prompt and reel_script are stored for automated poster/reel generation" },
+                  { icon: "4️⃣", label: "Auto Facebook post", desc: "Server auto-posts to Facebook Page using Facebook_Page_Access_Token (non-blocking)" },
+                  { icon: "5️⃣", label: "Google News ping", desc: "Server pings google.com/ping?sitemap= so new article is indexed within minutes" },
+                  { icon: "6️⃣", label: "CMS returns result", desc: "Response: { success: true, articleId, slug, auto_social: { facebook: true, google_news_ping: true } }" },
+                  { icon: "7️⃣", label: "Poster & Reel (future)", desc: "image_prompt and reel_script stored for automated poster/reel generation pipeline" },
                 ].map(({ icon, label, desc }) => (
                   <div key={label} className="flex gap-3 p-3 rounded-lg bg-muted/50">
                     <span className="text-lg">{icon}</span>
