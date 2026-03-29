@@ -29,10 +29,12 @@ timeoutMs = 20000
 [userenv.shared]
 FACEBOOK_APP_ID = "4da1a82c2549399bc7b6b6abb094aec9"
 gemini_api = "AIzaSyDlJEp43pcEyAoE2UtbCXDRQDGB-is0w6I"
-VITE_SUPABASE_URL = "https://rynscmrsanvsyapexpqw.supabase.co"
+VITE_SUPABASE_URL = "https://esqnvhwydzgbwhkuhvdp.supabase.co"
 Facebook_page_Id = "1058681770663533"
 AI_INTEGRATIONS_OPENAI_BASE_URL = "http://localhost:1106/modelfarm/openai"
 AI_INTEGRATIONS_OPENAI_API_KEY = "_DUMMY_API_KEY_"
+VITE_SUPABASE_ANON_SERVICE_SECRETE = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVzcW52aHd5ZHpnYndoa3VodmRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQzNjQzNDcsImV4cCI6MjA4OTk0MDM0N30.848v8jJd8CzoQwDECg_YHitLhrNLrVQllbX8k31JzCQ"
+_VITE_SUPABASE_ANON_PUBLIC = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVzcW52aHd5ZHpnYndoa3VodmRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQzNjQzNDcsImV4cCI6MjA4OTk0MDM0N30.848v8jJd8CzoQwDECg_YHitLhrNLrVQllbX8k31JzCQ"
 
 [nix]
 channel = "stable-25_05"
