@@ -27,6 +27,7 @@ import AdminNewsAggregator from "@/components/admin/AdminNewsAggregator";
 import AdminReelCreator, { type ReelArticle } from "@/components/admin/AdminReelCreator";
 import AdminAdManager from "@/components/admin/AdminAdManager";
 import AdminGPTPanel from "@/components/admin/AdminGPTPanel";
+import AdminMigrationPanel from "@/components/admin/AdminMigrationPanel";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
@@ -744,6 +745,9 @@ const Admin = () => {
             <TabsTrigger value="gpt" className="gap-1.5">
               🤖 Custom GPT
             </TabsTrigger>
+            <TabsTrigger value="migration" className="gap-1.5">
+              🚚 Migration
+            </TabsTrigger>
             <TabsTrigger value="settings" className="gap-1.5">
               <Settings className="h-4 w-4" /> Settings
             </TabsTrigger>
@@ -1351,6 +1355,11 @@ const Admin = () => {
           {/* ─── CUSTOM GPT ──────────────────────────────── */}
           <TabsContent value="gpt" className="space-y-6">
             <AdminGPTPanel />
+          </TabsContent>
+
+          {/* ─── MIGRATION ───────────────────────────────── */}
+          <TabsContent value="migration" className="space-y-6">
+            <AdminMigrationPanel />
           </TabsContent>
 
           {/* ─── SETTINGS ────────────────────────────────── */}
