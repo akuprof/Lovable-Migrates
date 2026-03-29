@@ -166,4 +166,68 @@ router.put("/gpt/articles/:id", requireApiKey, async (req: Request, res: Respons
   }
 });
 
+// ── /api/gpt/full-publish ─────────────────────────────────────────────────────
+// Used by Custom GPT: receives title, content, summary, category,
+// image_prompt, reel_script → saves as published → returns { success, articleId }
+router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Response) => {
+  try {
+    const {
+      title,
+      content,
+      summary,
+      category,
+      image_prompt,
+      reel_script,
+    } = req.body as {
+      title?: string;
+      content?: string;
+      summary?: string;
+      category?: string;
+      image_prompt?: string;
+      reel_script?: string;
+    };
+
+    if (!title || !content || !category) {
+      return res.status(400).json({ error: "title, content, and category are required" });
+    }
+
+    const supabase = getSupabase();
+    const slug = makeSlug(title);
+
+    const { data, error } = await supabase
+      .from("news_posts")
+      .insert({
+        title,
+        content,
+        category,
+        slug,
+        excerpt: summary ?? null,
+        meta_description: image_prompt ? `[image_prompt] ${image_prompt}` : null,
+        is_published: true,
+        published_at: new Date().toISOString(),
+      })
+      .select("id, title, slug, category, is_published, created_at")
+      .single();
+
+    if (error) {
+      console.error("[gpt/full-publish] insert error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+
+    // Log reel script for future automation (does not block response)
+    if (reel_script) {
+      console.log(`[gpt/full-publish] reel_script for article ${data.id}:`, reel_script.slice(0, 100));
+    }
+
+    return res.status(201).json({
+      success: true,
+      articleId: data.id,
+      slug: data.slug,
+      admin_url: `${process.env.SITE_URL ?? ""}/admin`,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err instanceof Error ? err.message : "Internal error" });
+  }
+});
+
 export default router;
