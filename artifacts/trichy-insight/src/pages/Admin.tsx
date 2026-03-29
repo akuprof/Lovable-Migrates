@@ -26,6 +26,7 @@ import AdminChannelConfig from "@/components/admin/AdminChannelConfig";
 import AdminNewsAggregator from "@/components/admin/AdminNewsAggregator";
 import AdminReelCreator, { type ReelArticle } from "@/components/admin/AdminReelCreator";
 import AdminAdManager from "@/components/admin/AdminAdManager";
+import AdminGPTPanel from "@/components/admin/AdminGPTPanel";
 import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
@@ -740,6 +741,9 @@ const Admin = () => {
             <TabsTrigger value="ads" className="gap-1.5">
               <Megaphone className="h-4 w-4" /> Ads
             </TabsTrigger>
+            <TabsTrigger value="gpt" className="gap-1.5">
+              🤖 Custom GPT
+            </TabsTrigger>
             <TabsTrigger value="settings" className="gap-1.5">
               <Settings className="h-4 w-4" /> Settings
             </TabsTrigger>
@@ -1342,6 +1346,11 @@ const Admin = () => {
               <p className="text-muted-foreground text-sm mt-1">விளம்பரங்களை சேர்க்கவும், திருத்தவும், நிர்வகிக்கவும். தளத்தின் பல்வேறு இடங்களில் காட்ட slot-ஐ தேர்ந்தெடுக்கவும்.</p>
             </div>
             <AdminAdManager />
+          </TabsContent>
+
+          {/* ─── CUSTOM GPT ──────────────────────────────── */}
+          <TabsContent value="gpt" className="space-y-6">
+            <AdminGPTPanel />
           </TabsContent>
 
           {/* ─── SETTINGS ────────────────────────────────── */}
