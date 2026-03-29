@@ -9,6 +9,7 @@ import rssRouter from "./rss";
 import aggregatorRouter from "./aggregator";
 import aiGenerateRouter from "./ai-generate";
 import liveRouter from "./live";
+import gptRouter from "./gpt";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(rssRouter);
 router.use(aggregatorRouter);
 router.use(aiGenerateRouter);
 router.use(liveRouter);
+router.use(gptRouter);
 
 export default router;
