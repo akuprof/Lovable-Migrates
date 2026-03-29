@@ -243,7 +243,7 @@ async function requireAuth(
   const token = authHeader.slice(7);
   try {
     const supabaseUrl = process.env.VITE_SUPABASE_URL || "";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "";
+    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_SERVICE_SECRETE || "";
     if (!supabaseUrl || !supabaseKey) {
       res.status(500).json({ error: "Server auth not configured" });
       return false;

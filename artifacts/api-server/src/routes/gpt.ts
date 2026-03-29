@@ -6,7 +6,7 @@ const router = Router();
 const getSupabase = () => {
   const url = process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const anonKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const anonKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_SERVICE_SECRETE;
   const key = serviceKey || anonKey;
   if (!url || !key) throw new Error("Supabase env vars not set");
   return createClient(url, key, {

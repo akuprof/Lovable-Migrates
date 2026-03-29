@@ -5,7 +5,7 @@ const router: IRouter = Router();
 
 const getSupabase = () => {
   const url = process.env.VITE_SUPABASE_URL;
-  const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_SERVICE_SECRETE;
   if (!url || !key) throw new Error("Supabase env vars not set");
   return createClient(url, key);
 };
