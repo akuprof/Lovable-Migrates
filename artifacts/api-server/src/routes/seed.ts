@@ -64,7 +64,13 @@ function parseTuple(inner: string): unknown[] {
     if (s.slice(i, i + 4).toLowerCase() === "true") { values.push(true); i += 4; continue; }
     if (s.slice(i, i + 5).toLowerCase() === "false") { values.push(false); i += 5; continue; }
     if (s.slice(i, i + 6).toUpperCase() === "ARRAY[") {
-      const end = s.indexOf("]", i);
+      // Find matching closing bracket (handles nested arrays)
+      let depth2 = 0;
+      let end = i + 6;
+      for (; end < s.length; end++) {
+        if (s[end] === "[") depth2++;
+        else if (s[end] === "]") { if (depth2 === 0) break; depth2--; }
+      }
       const inner2 = s.slice(i + 6, end);
       const arr: string[] = [];
       let j = 0;
@@ -84,6 +90,10 @@ function parseTuple(inner: string): unknown[] {
       }
       values.push(arr);
       i = end + 1;
+      // Skip PostgreSQL type cast suffix e.g. ::text[], ::varchar
+      if (s.slice(i, i + 2) === "::") {
+        while (i < s.length && s[i] !== "," && s[i] !== ")") i++;
+      }
       continue;
     }
     if (s[i] === "'") {
