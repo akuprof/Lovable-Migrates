@@ -1,9 +1,28 @@
 import { Router } from "express";
 import fs from "node:fs";
 import path from "node:path";
-import { HLS_ROOT } from "../lib/media-server";
+import { HLS_ROOT, RTMP_PORT } from "../lib/media-server";
 
 const router = Router();
+
+router.get("/live/rtmp-info", (_req, res) => {
+  const devDomain = process.env["REPLIT_DEV_DOMAIN"] || "";
+  const deployedDomain = process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim() || "";
+  const siteDomain = process.env["SITE_URL"]?.replace(/^https?:\/\//, "") || "";
+
+  const host = siteDomain || deployedDomain || devDomain || "your-server";
+  const isReplitProxy = host.includes("replit.dev") || host.includes("repl.co") || host.includes("sisko.");
+
+  return res.json({
+    rtmpServer: `rtmp://${host}:${RTMP_PORT}/live`,
+    rtmpPort: RTMP_PORT,
+    host,
+    isReplitProxy,
+    note: isReplitProxy
+      ? "Replit proxy only supports HTTP — OBS needs a direct TCP connection on port 1935. Deploy on a VPS or use a relay service."
+      : `Connect OBS to rtmp://${host}:${RTMP_PORT}/live`,
+  });
+});
 
 router.get("/live/status", (req, res) => {
   const key = (req.query["key"] as string) || "trichy";
