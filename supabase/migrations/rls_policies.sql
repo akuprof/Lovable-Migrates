@@ -53,15 +53,19 @@ DROP POLICY IF EXISTS "Admins can update custom gpt tokens"  ON public.custom_gp
 DROP POLICY IF EXISTS "Admins can delete custom gpt tokens"  ON public.custom_gpt_tokens;
 
 -- news_posts
-DROP POLICY IF EXISTS "Admins can read all news"             ON public.news_posts;
-DROP POLICY IF EXISTS "Public can read published news"       ON public.news_posts;
-DROP POLICY IF EXISTS "Admins can insert news"               ON public.news_posts;
-DROP POLICY IF EXISTS "Admins can update news"               ON public.news_posts;
-DROP POLICY IF EXISTS "Admins can delete news"               ON public.news_posts;
+DROP POLICY IF EXISTS "Admins can read all news"                           ON public.news_posts;
+DROP POLICY IF EXISTS "Public can read published news"                     ON public.news_posts;
+DROP POLICY IF EXISTS "Authenticated can read published news"              ON public.news_posts;
+DROP POLICY IF EXISTS "Anon can read published news"                       ON public.news_posts;
+DROP POLICY IF EXISTS "Admins can insert news"                             ON public.news_posts;
+DROP POLICY IF EXISTS "Admins can update news"                             ON public.news_posts;
+DROP POLICY IF EXISTS "Admins can delete news"                             ON public.news_posts;
 
 -- page_view_events
-DROP POLICY IF EXISTS "Admins can view page views"                  ON public.page_view_events;
-DROP POLICY IF EXISTS "Public can insert constrained page views"    ON public.page_view_events;
+DROP POLICY IF EXISTS "Admins can view page views"                         ON public.page_view_events;
+DROP POLICY IF EXISTS "Public can insert constrained page views"           ON public.page_view_events;
+DROP POLICY IF EXISTS "Authenticated can insert constrained page views"    ON public.page_view_events;
+DROP POLICY IF EXISTS "Anon can insert constrained page views"             ON public.page_view_events;
 
 -- social_publish_settings
 DROP POLICY IF EXISTS "Admins can view social publish settings"     ON public.social_publish_settings;
@@ -127,7 +131,7 @@ CREATE POLICY "Admins can read all news"
   ON public.news_posts FOR SELECT TO authenticated
   USING (has_role(auth.uid(), 'admin'));
 
-CREATE POLICY "Public can read published news"
+CREATE POLICY "Authenticated can read published news"
   ON public.news_posts FOR SELECT TO authenticated
   USING (is_published = true);
 
@@ -143,7 +147,7 @@ CREATE POLICY "Admins can delete news"
   ON public.news_posts FOR DELETE TO authenticated
   USING (has_role(auth.uid(), 'admin'));
 
-CREATE POLICY "Public can read published news"
+CREATE POLICY "Anon can read published news"
   ON public.news_posts FOR SELECT TO anon
   USING (is_published = true);
 
@@ -154,7 +158,7 @@ CREATE POLICY "Admins can view page views"
   ON public.page_view_events FOR SELECT TO authenticated
   USING (has_role(auth.uid(), 'admin'));
 
-CREATE POLICY "Public can insert constrained page views"
+CREATE POLICY "Authenticated can insert constrained page views"
   ON public.page_view_events FOR INSERT TO authenticated
   WITH CHECK (
     char_length(trim(both from path)) > 0
@@ -162,7 +166,7 @@ CREATE POLICY "Public can insert constrained page views"
     AND (viewer_id IS NULL OR viewer_id = auth.uid())
   );
 
-CREATE POLICY "Public can insert constrained page views"
+CREATE POLICY "Anon can insert constrained page views"
   ON public.page_view_events FOR INSERT TO anon
   WITH CHECK (
     char_length(trim(both from path)) > 0
