@@ -168,12 +168,39 @@ router.put("/gpt/articles/:id", requireApiKey, async (req: Request, res: Respons
 
 // ── Auto social + sitemap helpers ─────────────────────────────────────────
 
+interface ChannelSettings {
+  facebook?: { accessToken?: string; pageId?: string; enabled?: boolean };
+  instagram?: { accessToken?: string; igUserId?: string; enabled?: boolean };
+  twitter?: { enabled?: boolean };
+  whatsapp?: { enabled?: boolean };
+  bluesky?: { enabled?: boolean };
+}
+
+async function loadChannelSettings(): Promise<ChannelSettings> {
+  try {
+    const supabase = getSupabase();
+    const { data } = await supabase
+      .from("channel_settings")
+      .select("settings")
+      .eq("id", 1)
+      .single();
+    return (data?.settings as ChannelSettings) ?? {};
+  } catch {
+    return {};
+  }
+}
+
 async function autoPostFacebook(article: {
   title: string; slug: string; excerpt: string | null; cover_image_url?: string | null;
 }): Promise<void> {
-  const token = process.env.Facebook_Page_Access_Token;
-  const pageId = process.env.Facebook_page_Id;
-  if (!token || !pageId) return;
+  const cs = await loadChannelSettings();
+
+  // DB settings take priority; fall back to env vars
+  const token = cs.facebook?.accessToken || process.env.Facebook_Page_Access_Token;
+  const pageId = cs.facebook?.pageId || process.env.Facebook_page_Id;
+  const enabled = cs.facebook?.enabled ?? true;
+
+  if (!enabled || !token || !pageId) return;
 
   const siteUrl = (process.env.SITE_URL ?? "https://trichyinsight.online").replace(/\/$/, "");
   const articleUrl = `${siteUrl}/news/${article.slug}`;
@@ -206,6 +233,68 @@ async function autoPostFacebook(article: {
     }
   } catch (e) {
     console.warn("[gpt/full-publish] FB auto-post error:", e instanceof Error ? e.message : e);
+  }
+}
+
+async function autoPostInstagram(article: {
+  title: string; slug: string; excerpt: string | null; cover_image_url?: string | null;
+}): Promise<void> {
+  const cs = await loadChannelSettings();
+  const token = cs.instagram?.accessToken;
+  const igUserId = cs.instagram?.igUserId;
+  const enabled = cs.instagram?.enabled ?? false;
+
+  if (!enabled || !token || !igUserId || !article.cover_image_url) return;
+
+  const siteUrl = (process.env.SITE_URL ?? "https://trichyinsight.online").replace(/\/$/, "");
+  const articleUrl = `${siteUrl}/news/${article.slug}`;
+  const caption = [
+    `📰 ${article.title}`,
+    article.excerpt ? `\n${article.excerpt}` : "",
+    `\n\n🔗 ${articleUrl}`,
+    `\n\n#TrichyInsight #Trichy #TamilNews #திருச்சி`,
+  ].filter(Boolean).join("");
+
+  const base = token.startsWith("IGAA")
+    ? "https://graph.instagram.com/v22.0"
+    : "https://graph.facebook.com/v21.0";
+
+  try {
+    const containerRes = await fetch(`${base}/${igUserId}/media`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image_url: article.cover_image_url, caption, access_token: token }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const container = await containerRes.json() as { id?: string; error?: { message: string } };
+    if (!containerRes.ok || !container.id) {
+      console.warn("[gpt/full-publish] IG container failed:", container.error?.message);
+      return;
+    }
+
+    // Poll for FINISHED (up to 20s)
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const st = await fetch(`${base}/${container.id}?fields=status_code&access_token=${token}`);
+      const stData = await st.json() as { status_code?: string };
+      if (stData.status_code === "FINISHED") break;
+      if (stData.status_code === "ERROR") { console.warn("[gpt/full-publish] IG media error"); return; }
+    }
+
+    const publishRes = await fetch(`${base}/${igUserId}/media_publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ creation_id: container.id, access_token: token }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const published = await publishRes.json() as { id?: string; error?: { message: string } };
+    if (!publishRes.ok || published.error) {
+      console.warn("[gpt/full-publish] IG publish failed:", published.error?.message);
+    } else {
+      console.log("[gpt/full-publish] IG auto-post ok, id:", published.id);
+    }
+  } catch (e) {
+    console.warn("[gpt/full-publish] IG auto-post error:", e instanceof Error ? e.message : e);
   }
 }
 
@@ -276,6 +365,15 @@ router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Respon
       console.log(`[gpt/full-publish] reel_script for article ${data.id}:`, reel_script.slice(0, 100));
     }
 
+    // Load channel settings to report which channels will fire
+    const cs = await loadChannelSettings();
+    const fbEnabled = !!(
+      (cs.facebook?.enabled ?? true) &&
+      (cs.facebook?.accessToken || process.env.Facebook_Page_Access_Token) &&
+      (cs.facebook?.pageId || process.env.Facebook_page_Id)
+    );
+    const igEnabled = !!(cs.instagram?.enabled && cs.instagram?.accessToken && cs.instagram?.igUserId);
+
     // Respond immediately, then fire social + Google News async
     res.status(201).json({
       success: true,
@@ -283,13 +381,20 @@ router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Respon
       slug: data.slug,
       admin_url: `${process.env.SITE_URL ?? ""}/admin`,
       auto_social: {
-        facebook: !!(process.env.Facebook_Page_Access_Token && process.env.Facebook_page_Id),
+        facebook: fbEnabled,
+        instagram: igEnabled,
         google_news_ping: true,
       },
     });
 
     // Fire-and-forget (non-blocking)
     void autoPostFacebook({
+      title,
+      slug: data.slug,
+      excerpt: summary ?? null,
+      cover_image_url: cover_image_url ?? null,
+    });
+    void autoPostInstagram({
       title,
       slug: data.slug,
       excerpt: summary ?? null,
