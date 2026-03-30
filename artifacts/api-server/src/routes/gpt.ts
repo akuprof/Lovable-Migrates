@@ -258,7 +258,7 @@ router.post("/gpt/full-publish", requireApiKey, async (req: Request, res: Respon
         category,
         slug,
         excerpt: summary ?? null,
-        cover_image_url: cover_image_url ?? null,
+        cover_image_url: cover_image_url || "/placeholder.svg",
         meta_description: image_prompt ? `[image_prompt] ${image_prompt}` : null,
         is_published: true,
         published_at: new Date().toISOString(),
