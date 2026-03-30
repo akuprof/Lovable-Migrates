@@ -32,7 +32,7 @@ import { triggerGoogleNewsPublish } from "@/lib/google-news-publish";
 import { triggerSocialPublish } from "@/lib/social-publish";
 import { triggerZapierForEvent } from "@/lib/zapier-publish";
 import { loadDirectChannels, publishToDirectChannels, saveDirectChannelsToDB } from "@/lib/channel-publish";
-import { loadSiteSettingsDB, saveSiteSettingsToDB, extractYouTubeId } from "@/lib/site-settings";
+import { loadSiteSettingsDB, saveSiteSettingsToDB } from "@/lib/site-settings";
 
 type NewsPost = Tables<"news_posts"> & {
   video_url?: string | null;
@@ -143,8 +143,8 @@ const Admin = () => {
 
   const [socialSettings, setSocialSettings] = useState<SocialPublishSettings | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState("");
-  const [ytLiveUrl, setYtLiveUrl] = useState("");
-  const [savingYtLive, setSavingYtLive] = useState(false);
+  const [obsStreamKey, setObsStreamKey] = useState("trichy");
+  const [savingObs, setSavingObs] = useState(false);
   const [secretTokenInput, setSecretTokenInput] = useState("");
   const [socialEnabled, setSocialEnabled] = useState(true);
   const [savingSocialSettings, setSavingSocialSettings] = useState(false);
@@ -247,7 +247,7 @@ const Admin = () => {
     if (authLoading) return;
     if (!user) { setCheckingRole(false); setLoadingPosts(false); return; }
     void fetchAdminState(user.id);
-    loadSiteSettingsDB().then((s) => setYtLiveUrl(s.youtubeLiveUrl)).catch(() => {});
+    loadSiteSettingsDB().then((s) => setObsStreamKey(s.obsStreamKey || "trichy")).catch(() => {});
   }, [authLoading, user?.id]);
 
   // Meta OAuth callback — handles both Instagram and Facebook ?code= redirects
@@ -520,15 +520,16 @@ const Admin = () => {
     setSavingSocialSettings(false);
   };
 
-  const handleSaveYtLive = async () => {
-    setSavingYtLive(true);
+  const handleSaveObs = async () => {
+    setSavingObs(true);
     try {
-      await saveSiteSettingsToDB({ youtubeLiveUrl: ytLiveUrl.trim() });
-      toast({ title: ytLiveUrl.trim() ? "YouTube Live URL சேமிக்கப்பட்டது" : "YouTube Live நீக்கப்பட்டது" });
+      const key = obsStreamKey.trim() || "trichy";
+      await saveSiteSettingsToDB({ obsStreamKey: key });
+      toast({ title: `Stream Key சேமிக்கப்பட்டது: "${key}"` });
     } catch {
-      toast({ title: "சேமிக்க முடியவில்லை (DB)", description: "URL locally saved.", variant: "destructive" });
+      toast({ title: "சேமிக்க முடியவில்லை (DB)", description: "Locally saved.", variant: "destructive" });
     } finally {
-      setSavingYtLive(false);
+      setSavingObs(false);
     }
   };
 
@@ -1366,10 +1367,10 @@ const Admin = () => {
           <TabsContent value="settings" className="space-y-6">
             <div>
               <h2 className="font-heading text-xl uppercase">Settings</h2>
-              <p className="text-muted-foreground text-sm mt-1">Social auto-post webhook, YouTube Live, and publishing configuration.</p>
+              <p className="text-muted-foreground text-sm mt-1">OBS Studio live stream, social auto-post webhook, and publishing configuration.</p>
             </div>
 
-            {/* ── YouTube Live ───────────────────────────────── */}
+            {/* ── OBS Studio Live Stream ─────────────────────── */}
             <Card className="max-w-xl border-red-200 dark:border-red-900">
               <CardHeader>
                 <CardTitle className="font-heading text-lg uppercase flex items-center gap-2">
@@ -1377,52 +1378,67 @@ const Admin = () => {
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600" />
                   </span>
-                  YouTube Live Embed
+                  OBS Studio நேரலை
                 </CardTitle>
                 <CardDescription>
-                  Home page-ல் நேரலை embed செய்ய YouTube URL அல்லது Video ID paste செய்யவும்.
-                  URL நீக்கினால் section மறைந்து போகும்.
+                  OBS Studio மூலம் RTMP live stream செய்ய கீழுள்ள settings பயன்படுத்தவும்.
+                  Stream key-ஐ மாற்றி Save செய்யவும்.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
+                {/* Stream key input */}
                 <div className="space-y-2">
-                  <Label htmlFor="yt-live-url">YouTube Live URL or Video ID</Label>
-                  <Input
-                    id="yt-live-url"
-                    value={ytLiveUrl}
-                    onChange={(e) => setYtLiveUrl(e.target.value)}
-                    placeholder="https://www.youtube.com/live/VIDEO_ID அல்லது youtu.be/..."
-                    disabled={savingYtLive}
-                  />
-                  {ytLiveUrl.trim() && (
-                    <p className={`text-xs ${extractYouTubeId(ytLiveUrl) ? "text-green-600" : "text-red-500"}`}>
-                      {extractYouTubeId(ytLiveUrl)
-                        ? `✓ Video ID: ${extractYouTubeId(ytLiveUrl)} — home page-ல் காட்டப்படும்`
-                        : "⚠ YouTube URL அல்லது ID அங்கீகரிக்கப்படவில்லை"}
-                    </p>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <Button onClick={() => void handleSaveYtLive()} disabled={savingYtLive} className="flex-1">
-                    {savingYtLive ? "சேமிக்கப்படுகிறது..." : ytLiveUrl.trim() ? "Save & Go Live" : "Save (Remove Live)"}
-                  </Button>
-                  {ytLiveUrl.trim() && (
-                    <Button variant="outline" onClick={() => { setYtLiveUrl(""); }} className="text-red-600 border-red-300 hover:bg-red-50">
-                      Clear
+                  <Label htmlFor="obs-stream-key">Stream Key</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="obs-stream-key"
+                      value={obsStreamKey}
+                      onChange={(e) => setObsStreamKey(e.target.value)}
+                      placeholder="trichy"
+                      disabled={savingObs}
+                      className="font-mono"
+                    />
+                    <Button onClick={() => void handleSaveObs()} disabled={savingObs} className="shrink-0">
+                      {savingObs ? "..." : "Save"}
                     </Button>
-                  )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Home page HLS player இந்த stream key-ஐ பயன்படுத்தி காட்டும்.
+                  </p>
                 </div>
 
-                <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 text-xs text-muted-foreground">
-                  <p className="font-medium text-foreground">Supabase SQL (one-time setup):</p>
-                  <pre className="bg-background rounded p-2 text-[11px] overflow-x-auto border">{`create table if not exists site_settings (
-  id integer primary key default 1,
-  youtube_live_url text default '',
-  updated_at timestamptz default now()
-);
-insert into site_settings (id) values (1) on conflict (id) do nothing;`}</pre>
-                  <p>இந்த SQL-ஐ Supabase SQL Editor-ல் ஒரே ஒரு முறை run செய்யவும்.
-                     Table இல்லாமலும் URL locally cached ஆகும்.</p>
+                {/* OBS Settings panel */}
+                <div className="bg-zinc-950 rounded-lg p-4 space-y-3 border border-zinc-800">
+                  <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">OBS Studio → Settings → Stream</p>
+                  <div className="space-y-3 text-sm font-mono">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-zinc-500 text-xs font-sans">Service</span>
+                      <span className="text-white">Custom...</span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-zinc-500 text-xs font-sans">Server (RTMP URL)</span>
+                      <span className="text-red-400 break-all text-xs">
+                        rtmp://{typeof window !== "undefined" ? window.location.hostname : "your-server"}:1935/live
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-zinc-500 text-xs font-sans">Stream Key</span>
+                      <span className="text-green-400">{obsStreamKey || "trichy"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Step-by-step instructions */}
+                <div className="bg-muted/50 rounded-lg p-3 space-y-2 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground">OBS Setup படிகள்:</p>
+                  <ol className="list-decimal list-inside space-y-1">
+                    <li>OBS திற → <strong>Settings → Stream</strong></li>
+                    <li>Service: <strong>Custom...</strong> தேர்வு செய்யவும்</li>
+                    <li>Server-ல் மேலே காட்டப்பட்ட RTMP URL ஒட்டவும்</li>
+                    <li>Stream Key-ல் மேலே காட்டப்பட்ட key ஒட்டவும்</li>
+                    <li><strong>Start Streaming</strong> கிளிக் செய்யவும்</li>
+                    <li>Home page-ல் தானாக Live player காட்டும் 🎥</li>
+                  </ol>
                 </div>
               </CardContent>
             </Card>
