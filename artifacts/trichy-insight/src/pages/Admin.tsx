@@ -145,6 +145,7 @@ const Admin = () => {
   const [webhookUrlInput, setWebhookUrlInput] = useState("");
   const [obsStreamKey, setObsStreamKey] = useState("trichy");
   const [savingObs, setSavingObs] = useState(false);
+  const [rtmpInfo, setRtmpInfo] = useState<{ rtmpServer: string; isReplitProxy: boolean; note: string } | null>(null);
   const [secretTokenInput, setSecretTokenInput] = useState("");
   const [socialEnabled, setSocialEnabled] = useState(true);
   const [savingSocialSettings, setSavingSocialSettings] = useState(false);
@@ -248,6 +249,11 @@ const Admin = () => {
     if (!user) { setCheckingRole(false); setLoadingPosts(false); return; }
     void fetchAdminState(user.id);
     loadSiteSettingsDB().then((s) => setObsStreamKey(s.obsStreamKey || "trichy")).catch(() => {});
+    const apiBase = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
+    fetch(`${apiBase}/live/rtmp-info`)
+      .then((r) => r.json())
+      .then((d) => setRtmpInfo(d))
+      .catch(() => {});
   }, [authLoading, user?.id]);
 
   // Meta OAuth callback — handles both Instagram and Facebook ?code= redirects
@@ -1407,6 +1413,18 @@ const Admin = () => {
                   </p>
                 </div>
 
+                {/* Replit proxy warning */}
+                {rtmpInfo?.isReplitProxy && (
+                  <div className="bg-amber-950/60 border border-amber-700 rounded-lg p-3 text-xs text-amber-300 space-y-1">
+                    <p className="font-semibold text-amber-200">OBS இணைப்பு வரவில்லையா?</p>
+                    <p>
+                      Replit dev environment RTMP port 1935-ஐ HTTP proxy மூலம் வெளியே அனுப்பாது.
+                      OBS-க்கு direct TCP connection தேவை.
+                    </p>
+                    <p className="mt-1 text-amber-400 font-medium">தீர்வு: VPS (DigitalOcean / AWS) server-ல் port 1935 open செய்து நேரடியாக stream செய்யவும்.</p>
+                  </div>
+                )}
+
                 {/* OBS Settings panel */}
                 <div className="bg-zinc-950 rounded-lg p-4 space-y-3 border border-zinc-800">
                   <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">OBS Studio → Settings → Stream</p>
@@ -1418,7 +1436,7 @@ const Admin = () => {
                     <div className="flex flex-col gap-0.5">
                       <span className="text-zinc-500 text-xs font-sans">Server (RTMP URL)</span>
                       <span className="text-red-400 break-all text-xs">
-                        rtmp://{typeof window !== "undefined" ? window.location.hostname : "your-server"}:1935/live
+                        {rtmpInfo ? rtmpInfo.rtmpServer : "rtmp://your-server:1935/live"}
                       </span>
                     </div>
                     <div className="flex flex-col gap-0.5">
@@ -1437,7 +1455,7 @@ const Admin = () => {
                     <li>Server-ல் மேலே காட்டப்பட்ட RTMP URL ஒட்டவும்</li>
                     <li>Stream Key-ல் மேலே காட்டப்பட்ட key ஒட்டவும்</li>
                     <li><strong>Start Streaming</strong> கிளிக் செய்யவும்</li>
-                    <li>Home page-ல் தானாக Live player காட்டும் 🎥</li>
+                    <li>Home page-ல் தானாக Live player காட்டும்</li>
                   </ol>
                 </div>
               </CardContent>
