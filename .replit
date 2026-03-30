@@ -41,3 +41,6 @@ VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY = "sb_publishable_PgBwO7qeSZmB-XKn2SrvBA_G
 
 [nix]
 channel = "stable-25_05"
+
+[objectStorage]
+defaultBucketID = "replit-objstore-a5086b62-6305-402b-853a-73c60a406908"
