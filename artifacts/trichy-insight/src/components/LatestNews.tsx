@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Clock, ChevronRight } from "lucide-react";
-import NewsCard from "./NewsCard";
 import AdBanner from "./AdBanner";
-import strayDogs from "@/assets/stray-dogs-uraiyur.png";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { useToast } from "@/hooks/use-toast";
@@ -58,11 +56,11 @@ const LatestNews = () => {
   };
 
   useEffect(() => {
-    const loadInitialPosts = async () => {
+    const load = async () => {
       await fetchPublishedPosts({ offset: 0, append: false });
       setLoading(false);
     };
-    void loadInitialPosts();
+    void load();
   }, [toast]);
 
   const handleLoadMore = async () => {
@@ -72,29 +70,58 @@ const LatestNews = () => {
     setLoadingMore(false);
   };
 
-  const mappedItems = useMemo(
+  const items = useMemo(
     () =>
-      posts.map((post, index) => ({
+      posts.map((post) => ({
         id: post.id,
         category: post.category,
         title: post.title,
         excerpt: post.excerpt || "",
         time: formatTimeAgoTa(post.published_at || post.created_at),
-        views: "—",
-        imageUrl: post.cover_image_url || (!post.video_url && index === 0 ? strayDogs : undefined),
-        videoUrl: post.video_url || undefined,
+        imageUrl: post.cover_image_url || undefined,
+        videoUrl: (post as NewsPost).video_url || undefined,
         link: `/news/${post.slug}`,
       })),
     [posts],
   );
 
-  // Layout slices
-  const featured   = mappedItems.slice(0, 2);   // 2 big hero cards
-  const sidebarA   = mappedItems.slice(2, 8);   // 6 compact sidebar items
-  const gridRow1   = mappedItems.slice(8, 14);  // 6 medium cards (3-col × 2)
-  const gridRow2   = mappedItems.slice(14, 20); // 6 more medium cards
-  const miniGrid   = mappedItems.slice(20, 28); // 8 small thumbnail cards (4-col × 2)
-  const tickerList = mappedItems.slice(28);     // rest as compact list
+  // Layout splits
+  const hero = items[0];
+  const secondaryHero = items.slice(1, 3);   // 2 medium cards below main hero
+  const mainFeed = items.slice(3, 15);        // 12 more in left feed
+  const sidebar = items.slice(0, 10);         // top 10 in sidebar (latest)
+  const remaining = items.slice(15);          // rest after load
+
+  if (loading) {
+    return (
+      <section className="container py-10">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6">
+          <div className="space-y-4">
+            <div className="h-80 bg-muted animate-pulse rounded" />
+            <div className="grid grid-cols-2 gap-4">
+              <div className="h-48 bg-muted animate-pulse rounded" />
+              <div className="h-48 bg-muted animate-pulse rounded" />
+            </div>
+          </div>
+          <div className="space-y-3">
+            {[...Array(8)].map((_, i) => (
+              <div key={i} className="h-16 bg-muted animate-pulse rounded" />
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <section className="container py-10">
+        <div className="border border-border bg-card p-6 text-sm text-muted-foreground">
+          வெளியிடப்பட்ட செய்திகள் இன்னும் இல்லை.
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="latest" className="container py-10 space-y-8">
@@ -105,155 +132,120 @@ const LatestNews = () => {
         <h2 className="font-heading text-3xl uppercase">சமீபத்திய செய்திகள்</h2>
       </div>
 
-      {loading ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-48 bg-muted animate-pulse rounded" />
-          ))}
-        </div>
-      ) : mappedItems.length === 0 ? (
-        <div className="border border-border bg-card p-6 text-sm text-muted-foreground">
-          வெளியிடப்பட்ட செய்திகள் இன்னும் இல்லை.
-        </div>
-      ) : (
-        <>
-          {/* ══ ZONE 1: Hero + Sidebar ═══════════════════════════════════ */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {/* Left: 2 featured cards */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-2">
-              {featured.map((item, i) => (
-                <NewsCard key={i} {...item} featured />
-              ))}
-            </div>
+      {/* ══ MAIN LAYOUT: Left feed + Right sidebar ══ */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6 items-start">
 
-            {/* Right: compact sidebar — 6 items */}
-            <div className="border border-border bg-card">
-              <h3 className="px-4 py-2.5 border-b border-border font-heading text-xs uppercase tracking-wider text-primary bg-muted/40">
-                சமீபத்திய
-              </h3>
-              <div className="divide-y divide-border">
-                {sidebarA.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={item.link}
-                    className="flex gap-3 p-3 hover:bg-muted/30 transition-colors group"
-                  >
-                    {item.imageUrl && (
+        {/* ── LEFT: Main feed ── */}
+        <div className="space-y-6">
+
+          {/* HERO story */}
+          {hero && (
+            <Link to={hero.link} className="group block">
+              <article className="border border-border bg-card hover:border-primary/50 transition-all overflow-hidden">
+                {hero.imageUrl ? (
+                  <div className="overflow-hidden">
+                    <img
+                      src={hero.imageUrl}
+                      alt={hero.title}
+                      className="w-full h-72 sm:h-96 object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                      loading="eager"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-full h-72 bg-muted flex items-center justify-center">
+                    <span className="text-xs text-muted-foreground">படம் இல்லை</span>
+                  </div>
+                )}
+                <div className="p-4 sm:p-6">
+                  <Badge className="text-[10px] px-2 py-0.5 mb-3 font-heading uppercase bg-primary text-primary-foreground">
+                    {hero.category}
+                  </Badge>
+                  <h2 className="font-heading text-xl sm:text-2xl uppercase leading-snug group-hover:text-primary transition-colors">
+                    {hero.title}
+                  </h2>
+                  {hero.excerpt && (
+                    <p className="text-muted-foreground text-sm mt-2 line-clamp-2 leading-relaxed">
+                      {hero.excerpt}
+                    </p>
+                  )}
+                  <span className="text-xs text-muted-foreground flex items-center gap-1 mt-3">
+                    <Clock className="h-3 w-3" /> {hero.time}
+                  </span>
+                </div>
+              </article>
+            </Link>
+          )}
+
+          {/* 2 secondary hero cards */}
+          {secondaryHero.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {secondaryHero.map((item) => (
+                <Link key={item.id} to={item.link} className="group block">
+                  <article className="border border-border bg-card hover:border-primary/50 transition-all overflow-hidden h-full">
+                    {item.imageUrl ? (
                       <img
                         src={item.imageUrl}
                         alt={item.title}
-                        className="w-16 h-12 object-cover shrink-0"
+                        className="w-full h-44 object-cover group-hover:scale-[1.02] transition-transform duration-300"
                         loading="lazy"
                       />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs text-primary font-heading uppercase leading-none mb-1 truncate">
-                        {item.category}
-                      </p>
-                      <p className="text-sm font-medium leading-snug line-clamp-2 group-hover:text-primary transition-colors">
-                        {item.title}
-                      </p>
-                      <span className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                        <Clock className="h-3 w-3" /> {item.time}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* ══ AD: Between hero and grid ════════════════════════════ */}
-          <AdBanner slot="homepage_mid" className="w-full rounded overflow-hidden border border-border" />
-
-          {/* ══ ZONE 2: 3-column medium news grid (12 articles) ════════ */}
-          {gridRow1.length > 0 && (
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="h-5 w-0.5 bg-primary" />
-                  <h3 className="font-heading text-sm uppercase tracking-wider">
-                    மேலும் செய்திகள்
-                  </h3>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {[...gridRow1, ...gridRow2].map((item) => (
-                  <Link
-                    key={item.id}
-                    to={item.link}
-                    className="group flex flex-col border border-border bg-card hover:border-primary/50 hover:shadow-sm transition-all"
-                  >
-                    {item.imageUrl ? (
-                      <div className="overflow-hidden">
-                        <img
-                          src={item.imageUrl}
-                          alt={item.title}
-                          className="w-full h-40 object-cover group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                        />
-                      </div>
                     ) : (
-                      <div className="w-full h-40 bg-muted flex items-center justify-center shrink-0">
+                      <div className="w-full h-44 bg-muted flex items-center justify-center">
                         <span className="text-xs text-muted-foreground">படம் இல்லை</span>
                       </div>
                     )}
-                    <div className="p-3 flex flex-col flex-1">
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 self-start mb-1.5 font-heading uppercase">
+                    <div className="p-3">
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 mb-2 font-heading uppercase">
                         {item.category.slice(0, 20)}
                       </Badge>
-                      <p className="text-sm font-semibold leading-snug line-clamp-3 group-hover:text-primary transition-colors flex-1">
+                      <h3 className="font-heading text-sm sm:text-base uppercase leading-snug group-hover:text-primary transition-colors line-clamp-3">
                         {item.title}
-                      </p>
-                      {item.excerpt && (
-                        <p className="text-xs text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
-                          {item.excerpt}
-                        </p>
-                      )}
+                      </h3>
                       <span className="text-xs text-muted-foreground flex items-center gap-1 mt-2">
                         <Clock className="h-3 w-3" /> {item.time}
                       </span>
                     </div>
-                  </Link>
-                ))}
-              </div>
+                  </article>
+                </Link>
+              ))}
             </div>
           )}
 
-          {/* ══ ZONE 3: 4-column mini thumbnail grid (8 articles) ════════ */}
-          {miniGrid.length > 0 && (
+          {/* Ad between sections */}
+          <AdBanner slot="homepage_mid" className="w-full rounded overflow-hidden border border-border" />
+
+          {/* Main feed grid — 2 columns */}
+          {mainFeed.length > 0 && (
             <div>
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-3 mb-4 border-b border-border pb-2">
                 <div className="h-5 w-0.5 bg-primary" />
-                <h3 className="font-heading text-sm uppercase tracking-wider text-muted-foreground">
-                  தொடர்ச்சியான செய்திகள்
-                </h3>
+                <h3 className="font-heading text-sm uppercase tracking-wider">மேலும் செய்திகள்</h3>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {miniGrid.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={item.link}
-                    className="group flex flex-col border border-border bg-card hover:border-primary/50 transition-all"
-                  >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {mainFeed.map((item) => (
+                  <Link key={item.id} to={item.link} className="group flex gap-3 border border-border bg-card hover:border-primary/40 transition-all p-3">
                     {item.imageUrl ? (
                       <img
                         src={item.imageUrl}
                         alt={item.title}
-                        className="w-full h-28 object-cover"
+                        className="w-24 h-20 object-cover shrink-0"
                         loading="lazy"
                       />
                     ) : (
-                      <div className="w-full h-28 bg-muted" />
+                      <div className="w-24 h-20 bg-muted shrink-0 flex items-center justify-center">
+                        <span className="text-[10px] text-muted-foreground">படம்</span>
+                      </div>
                     )}
-                    <div className="p-2 flex-1 flex flex-col gap-1">
-                      <span className="text-[10px] text-primary font-heading uppercase truncate">
-                        {item.category.slice(0, 16)}
+                    <div className="flex-1 min-w-0">
+                      <span className="text-[10px] text-primary font-heading uppercase truncate block">
+                        {item.category.split("/")[0].trim()}
                       </span>
-                      <p className="text-xs font-semibold leading-snug line-clamp-3 group-hover:text-primary transition-colors">
+                      <h4 className="font-heading text-xs sm:text-sm uppercase leading-snug line-clamp-3 group-hover:text-primary transition-colors mt-0.5">
                         {item.title}
-                      </p>
-                      <span className="text-[10px] text-muted-foreground mt-auto">{item.time}</span>
+                      </h4>
+                      <span className="text-[10px] text-muted-foreground flex items-center gap-1 mt-1.5">
+                        <Clock className="h-2.5 w-2.5" /> {item.time}
+                      </span>
                     </div>
                   </Link>
                 ))}
@@ -261,14 +253,14 @@ const LatestNews = () => {
             </div>
           )}
 
-          {/* ══ ZONE 4: Compact full-width ticker list ════════════════════ */}
-          {tickerList.length > 0 && (
+          {/* Remaining as full-width compact list */}
+          {remaining.length > 0 && (
             <div className="border border-border bg-card">
               <h3 className="px-4 py-2.5 border-b border-border font-heading text-xs uppercase tracking-wider text-primary bg-muted/40">
                 அனைத்து செய்திகள்
               </h3>
               <div className="divide-y divide-border">
-                {tickerList.map((item) => (
+                {remaining.map((item) => (
                   <Link
                     key={item.id}
                     to={item.link}
@@ -288,7 +280,7 @@ const LatestNews = () => {
                     <span className="text-sm font-medium flex-1 line-clamp-1 group-hover:text-primary transition-colors">
                       {item.title}
                     </span>
-                    <span className="text-xs text-muted-foreground shrink-0 flex items-center gap-1">
+                    <span className="text-xs text-muted-foreground shrink-0 flex items-center gap-1 whitespace-nowrap">
                       <Clock className="h-3 w-3" /> {item.time}
                     </span>
                     <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0 hidden sm:block" />
@@ -311,8 +303,56 @@ const LatestNews = () => {
               </Button>
             </div>
           )}
-        </>
-      )}
+        </div>
+
+        {/* ── RIGHT: Sticky sidebar ── */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-4 space-y-5">
+
+            {/* Latest news sidebar */}
+            <div className="border border-border bg-card">
+              <h3 className="px-4 py-3 border-b-2 border-primary font-heading text-xs uppercase tracking-wider bg-primary text-primary-foreground">
+                இன்றைய செய்திகள்
+              </h3>
+              <div className="divide-y divide-border">
+                {sidebar.map((item, idx) => (
+                  <Link
+                    key={item.id}
+                    to={item.link}
+                    className="flex gap-2.5 p-3 hover:bg-muted/40 transition-colors group"
+                  >
+                    <span className="font-heading text-xl text-primary/20 font-bold leading-none shrink-0 w-6 text-right">
+                      {idx + 1}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <span className="text-[10px] text-primary font-heading uppercase block truncate">
+                        {item.category.split("/")[0].trim()}
+                      </span>
+                      <p className="text-xs font-semibold leading-snug line-clamp-3 group-hover:text-primary transition-colors mt-0.5">
+                        {item.title}
+                      </p>
+                      <span className="text-[10px] text-muted-foreground flex items-center gap-1 mt-1">
+                        <Clock className="h-2.5 w-2.5" /> {item.time}
+                      </span>
+                    </div>
+                    {item.imageUrl && (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        className="w-16 h-12 object-cover shrink-0"
+                        loading="lazy"
+                      />
+                    )}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {/* Sidebar ad */}
+            <AdBanner slot="sidebar_top" className="w-full rounded overflow-hidden border border-border" />
+          </div>
+        </aside>
+      </div>
     </section>
   );
 };
