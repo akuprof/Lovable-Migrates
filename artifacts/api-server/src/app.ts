@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import { mountCustomerPortal } from "./customer-portal";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
@@ -29,6 +30,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use("/api", router);
+if (process.env.PORTAL_ORIGIN) {
+  mountCustomerPortal(app);
+} else {
+  app.use("/api", router);
+}
 
 export default app;

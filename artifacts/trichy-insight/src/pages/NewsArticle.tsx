@@ -1,3 +1,5 @@
+import { isCustomerPortal } from "@/lib/portal-runtime";
+import { usePortalBranding } from "@/lib/portal-branding";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, Clock, Heart, Share2, Tags, ThumbsUp } from "lucide-react";
@@ -73,6 +75,7 @@ const getReadingTime = (content: string): string => {
 const REACTION_STORAGE_KEY = (slug: string) => `trichy_reactions_${slug}`;
 
 const NewsArticle = () => {
+  const { branding } = usePortalBranding();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -146,8 +149,8 @@ const NewsArticle = () => {
 
     const pageTitle = post.meta_title?.trim() || post.title;
     const pageDescription = post.meta_description?.trim() || post.excerpt || post.title;
-    const canonical = `${window.location.origin}/news/${post.slug}`;
-    const keywords = post.meta_keywords?.length ? post.meta_keywords.join(", ") : `${post.category}, Trichy Insight`;
+    const canonical = `${window.location.origin}/news/${encodeURIComponent(post.slug)}`;
+    const keywords = post.meta_keywords?.length ? post.meta_keywords.join(", ") : `${post.category}, ${branding.name}`;
 
     document.title = pageTitle;
     ensureMetaTag("name", "description", pageDescription.slice(0, 160));
@@ -157,11 +160,12 @@ const NewsArticle = () => {
     ensureMetaTag("property", "og:type", "article");
     if (post.cover_image_url) ensureMetaTag("property", "og:image", post.cover_image_url);
     ensureCanonical(canonical);
-  }, [post]);
+  }, [post, branding.name]);
 
   useEffect(() => {
     if (!post) return;
 
+    if (isCustomerPortal()) return;
     const swgGlobal = globalThis as typeof globalThis & {
       SWG_BASIC?: Array<(basicSubscriptions: SwgBasicHandler) => void>;
     };
@@ -215,8 +219,8 @@ const NewsArticle = () => {
 
   if (!post) return null;
 
-  const shareUrl = `${window.location.origin}/news/${post.slug}`;
-  const shareTitle = `${post.title} | Trichy Insight`;
+  const shareUrl = `${window.location.origin}/news/${encodeURIComponent(post.slug)}`;
+  const shareTitle = `${post.title} | ${branding.name}`;
 
   const handleCopyLink = async () => {
     try {
@@ -377,7 +381,7 @@ const NewsArticle = () => {
                 {relatedPosts.map((item) => (
                   <Link
                     key={item.id}
-                    to={`/news/${item.slug}`}
+                    to={`/news/${encodeURIComponent(item.slug)}`}
                     className="flex gap-4 border border-border rounded-md p-4 hover:bg-muted/40 transition-colors group"
                   >
                     {item.cover_image_url && (

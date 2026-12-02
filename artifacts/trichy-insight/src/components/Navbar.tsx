@@ -1,7 +1,8 @@
+import { usePortalBranding } from "@/lib/portal-branding";
+import { isCustomerPortal } from "@/lib/portal-runtime";
 import { useEffect, useState } from "react";
 import { MapPin, Menu, X, Zap } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import logo from "@/assets/logo.png";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,9 +24,12 @@ const FALLBACK_TICKER = [
 ];
 
 const Navbar = () => {
+  const { branding } = usePortalBranding();
+  const customer = isCustomerPortal();
+  const links = customer ? navLinks.slice(0, 1) : navLinks;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [tickerItems, setTickerItems] = useState<string[]>(FALLBACK_TICKER);
+  const [tickerItems, setTickerItems] = useState<string[]>(customer ? [] : FALLBACK_TICKER);
   const { user, signOut } = useAuth();
   const { toast } = useToast();
   const location = useLocation();
@@ -46,10 +50,10 @@ const Navbar = () => {
       .then(({ data }) => {
         if (data && data.length > 0) {
           const headlines = data.map((p) => p.title);
-          setTickerItems([...FALLBACK_TICKER.slice(0, 2), ...headlines]);
+          setTickerItems(customer ? headlines : [...FALLBACK_TICKER.slice(0, 2), ...headlines]);
         }
       });
-  }, []);
+  }, [customer]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -109,28 +113,28 @@ const Navbar = () => {
         <div className="container flex items-center justify-between py-2.5 gap-4">
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-            <img
-              src={logo}
-              alt="திருச்சி இன்சைட்"
+            {branding.logo_url && <img
+              src={branding.logo_url}
+              alt=""
               className="h-9 w-auto transition-transform group-hover:scale-105"
-            />
+            />}
             <div>
               <div className="font-heading text-base sm:text-lg font-bold leading-none tracking-wide uppercase">
-                Trichy <span className="text-primary">Insight</span>
+                {customer ? branding.name : <>Trichy <span className="text-primary">Insight</span></>}
               </div>
               <div className="text-[10px] text-muted-foreground leading-none mt-0.5 flex items-center gap-1">
                 <MapPin className="h-2.5 w-2.5" />
-                திருச்சிராப்பள்ளி
+                {branding.tagline}
               </div>
             </div>
           </Link>
 
           {/* Desktop nav links */}
           <div className="hidden lg:flex items-center gap-5 text-xs font-heading uppercase tracking-wider">
-            {navLinks.map((link) => (
+            {links.map((link) => (
               <a
                 key={link.href}
-                href={link.href}
+                href={customer ? `/${link.href}` : link.href}
                 className="relative py-1 hover:text-primary transition-colors after:absolute after:bottom-0 after:left-0 after:w-0 after:h-0.5 after:bg-primary after:transition-all hover:after:w-full"
               >
                 {link.label}
@@ -198,10 +202,10 @@ const Navbar = () => {
         </div>
 
         <nav className="flex-1 overflow-y-auto py-4">
-          {navLinks.map((link) => (
+          {links.map((link) => (
             <a
               key={link.href}
-              href={link.href}
+              href={customer ? `/${link.href}` : link.href}
               onClick={() => setMobileOpen(false)}
               className="flex items-center gap-3 px-5 py-3.5 font-heading uppercase tracking-wider text-sm hover:bg-muted/30 hover:text-primary transition-colors border-b border-muted-foreground/10"
             >
@@ -214,7 +218,7 @@ const Navbar = () => {
         <div className="border-t border-muted-foreground/20 p-4 space-y-3">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <MapPin className="h-3.5 w-3.5 text-primary" />
-            திருச்சிராப்பள்ளி, தமிழ்நாடு
+            {customer ? branding.tagline : "திருச்சிராப்பள்ளி, தமிழ்நாடு"}
           </div>
           {user ? (
             <div className="flex flex-col gap-2">

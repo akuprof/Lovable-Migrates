@@ -1,7 +1,9 @@
+import { usePortalBranding } from "@/lib/portal-branding";
 import { useEffect, useState } from "react";
 import { extractYouTubeId, loadSiteSettingsDB } from "@/lib/site-settings";
 
 export default function YouTubeLiveSection() {
+  const { branding } = usePortalBranding();
   const [videoId, setVideoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -25,7 +27,7 @@ export default function YouTubeLiveSection() {
             <span className="relative inline-flex rounded-full h-3 w-3 bg-red-600" />
           </span>
           <span className="text-red-500 font-bold text-sm uppercase tracking-widest">நேரடி ஒளிபரப்பு · Live</span>
-          <span className="text-white/40 text-xs">Trichy Insight</span>
+          <span className="text-white/40 text-xs">{branding.name}</span>
         </div>
 
         {/* Player */}
@@ -34,14 +36,14 @@ export default function YouTubeLiveSection() {
           <iframe
             className="absolute inset-0 w-full h-full"
             src={`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&rel=0&modestbranding=1`}
-            title="Trichy Insight Live"
+            title={`${branding.name} Live`}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
           />
         </div>
 
         <p className="text-white/40 text-xs text-center mt-3">
-          நேரடியாக பார்க்க YouTube-ல் திறக்கவும் — திருச்சி இன்சைட் நேரலை
+          நேரடியாக பார்க்க YouTube-ல் திறக்கவும் — {branding.name} நேரலை
         </p>
       </div>
     </section>

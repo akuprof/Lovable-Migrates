@@ -1,0 +1,10 @@
+services:
+  portal:
+    image: ${PORTAL_IMAGE:-news-portal:local}
+    restart: unless-stopped
+    environment:
+      PORTAL_ORIGIN: ${PORTAL_ORIGIN:?Set the portal HTTPS origin}
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?Set the customer Supabase URL}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:?Set the customer publishable key}
+    ports:
+      - "127.0.0.1:${PORTAL_LOCAL_PORT:?Assign this customer a unique local port}:8080"
