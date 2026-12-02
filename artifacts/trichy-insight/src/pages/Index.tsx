@@ -1,3 +1,5 @@
+import { usePortalBranding } from "@/lib/portal-branding";
+import { isCustomerPortal } from "@/lib/portal-runtime";
 import { useEffect } from "react";
 import Navbar from "@/components/Navbar";
 import HeroSection from "@/components/HeroSection";
@@ -10,6 +12,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 
 const Index = () => {
+  const { branding } = usePortalBranding();
+  const customer = isCustomerPortal();
+  useEffect(() => {
+    if (customer) document.title = branding.name;
+  }, [branding.name, customer]);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -28,11 +35,18 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
-      <HeroSection />
+      {customer ? (
+        <section className="border-b bg-muted/30">
+          <div className="container py-10 sm:py-16">
+            <h1 className="font-heading text-3xl font-bold sm:text-5xl">{branding.name}</h1>
+            {branding.tagline && <p className="mt-3 text-muted-foreground">{branding.tagline}</p>}
+          </div>
+        </section>
+      ) : <HeroSection />}
       <YouTubeLiveSection />
       <LatestNews />
-      <CategorySection />
-      <RateCard />
+      {!customer && <CategorySection />}
+      {!customer && <RateCard />}
       <Footer />
     </div>
   );

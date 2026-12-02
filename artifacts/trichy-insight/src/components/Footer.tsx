@@ -1,8 +1,24 @@
+import { usePortalBranding } from "@/lib/portal-branding";
+import { isCustomerPortal } from "@/lib/portal-runtime";
 import { Facebook, Globe, Instagram, Mail, MapPin, Phone, Youtube } from "lucide-react";
 import { Link } from "react-router-dom";
 import logo from "@/assets/logo.png";
 
 const Footer = () => {
+  const { branding } = usePortalBranding();
+  if (isCustomerPortal()) {
+    return (
+      <footer className="bg-secondary text-secondary-foreground border-t">
+        <div className="container flex flex-wrap items-center justify-between gap-4 py-8">
+          <div>
+            <Link to="/" className="font-heading font-bold">{branding.name}</Link>
+            {branding.tagline && <p className="text-sm text-muted-foreground">{branding.tagline}</p>}
+          </div>
+          <Link to="/admin" className="text-sm hover:text-primary">Admin</Link>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="bg-secondary text-secondary-foreground border-t border-muted-foreground/10">
       {/* Main footer grid */}

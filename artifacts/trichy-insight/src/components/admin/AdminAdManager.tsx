@@ -1,3 +1,4 @@
+import { isCustomerPortal } from "@/lib/portal-runtime";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Eye, MousePointerClick, ToggleLeft, ToggleRight, Copy, ExternalLink, AlertCircle, Upload, Loader2, X, ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -390,7 +391,7 @@ const AdminAdManager = () => {
                 <Select value={form.type} onValueChange={(v) => f("type", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {AD_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                    {AD_TYPES.filter((t) => !isCustomerPortal() || t.value === "image").map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

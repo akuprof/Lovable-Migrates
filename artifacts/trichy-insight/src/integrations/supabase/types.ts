@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      portal_branding: {
+        Row: { id: number; name: string; tagline: string; logo_url: string; theme: string }
+        Insert: { id?: number; name?: string; tagline?: string; logo_url?: string; theme?: string }
+        Update: { name?: string; tagline?: string; logo_url?: string; theme?: string }
+        Relationships: []
+      }
       news_posts: {
         Row: {
           category: string

@@ -1,3 +1,6 @@
+import { usePortalBranding } from "@/lib/portal-branding";
+import { isCustomerPortal } from "@/lib/portal-runtime";
+import { PortalBranding } from "@/components/admin/PortalBranding";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
@@ -80,11 +83,13 @@ const buildSlug = (value: string) =>
   value
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-");
 
 const Admin = () => {
+  const { branding } = usePortalBranding();
+  const customer = isCustomerPortal();
   const { user, loading: authLoading, signOut } = useAuth();
   const { toast } = useToast();
 
@@ -251,6 +256,7 @@ const Admin = () => {
   // Meta OAuth callback — handles both Instagram and Facebook ?code= redirects
   // Distinguished by ?state=facebook_oauth (Facebook) vs no state / other (Instagram)
   useEffect(() => {
+    if (customer) return;
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     if (!code) return;
@@ -544,14 +550,14 @@ const Admin = () => {
     e.preventDefault();
     if (!user) return;
 
-    if (!form.cover_image_url.trim() && !form.video_url.trim()) {
+    if (!customer && !form.cover_image_url.trim() && !form.video_url.trim()) {
       toast({ title: "Media தேவை", description: "Image அல்லது video அவசியம்.", variant: "destructive" });
       return;
     }
 
     const finalSlug = form.slug.trim() || buildSlug(form.title);
-    if (!finalSlug) {
-      toast({ title: "Slug தேவை", variant: "destructive" });
+    if (!finalSlug || !/^[\p{L}\p{M}\p{N}-]+$/u.test(finalSlug)) {
+      toast({ title: "Slug-ல் எழுத்து, எண், hyphen மட்டும் பயன்படுத்தவும்", variant: "destructive" });
       return;
     }
 
@@ -560,7 +566,7 @@ const Admin = () => {
     const finalContent = breakingMode ? form.excerpt.trim() : form.content.trim();
 
     const keywordArray = form.meta_keywords.split(",").map((k) => k.trim()).filter(Boolean);
-    const isScheduled = !form.is_published && form.scheduled_at.trim() !== "";
+    const isScheduled = !customer && !form.is_published && form.scheduled_at.trim() !== "";
 
     setSaving(true);
 
@@ -593,7 +599,7 @@ const Admin = () => {
         : editingId ? "செய்தி புதுப்பிக்கப்பட்டது" : "செய்தி உருவாக்கப்பட்டது";
       toast({ title: statusMsg });
 
-      if (savedPost?.is_published) {
+      if (!customer && savedPost?.is_published) {
         const [socialResult, googleNewsResult] = await Promise.all([
           triggerSocialPublish(savedPost.id, "manual-form"),
           triggerGoogleNewsPublish(savedPost.id, "manual-form"),
@@ -604,7 +610,7 @@ const Admin = () => {
         handleGoogleNewsPushResult(googleNewsResult);
       } else if (isScheduled && savedPost?.id) {
         void triggerZapierForEvent("article.scheduled", savedPost.id);
-      } else if (savedPost?.id) {
+      } else if (!customer && savedPost?.id) {
         void triggerZapierForEvent("article.draft_saved", savedPost.id);
       }
 
@@ -653,7 +659,7 @@ const Admin = () => {
     if (error) toast({ title: "நிலை மாற்ற முடியவில்லை", description: error.message, variant: "destructive" });
     else {
       toast({ title: nextPublished ? "செய்தி வெளியிடப்பட்டது" : "வரைவு நிலைக்கு மாற்றப்பட்டது" });
-      if (nextPublished) {
+      if (!customer && nextPublished) {
         const [socialResult, googleNewsResult] = await Promise.all([
           triggerSocialPublish(post.id, "toggle-publish"),
           triggerGoogleNewsPublish(post.id, "toggle-publish"),
@@ -686,7 +692,7 @@ const Admin = () => {
             <CardDescription>உங்கள் account-க்கு admin role இல்லை.</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground">user_roles table-இல் admin role சேர்க்க வேண்டும்.</p>
+            <p className="text-sm text-muted-foreground">{customer ? "இந்த portal-க்கு admin access உள்ள account-ஐப் பயன்படுத்தவும்." : "user_roles table-இல் admin role சேர்க்க வேண்டும்."}</p>
           </CardContent>
         </Card>
       </main>
@@ -699,7 +705,7 @@ const Admin = () => {
         <div className="container flex items-center justify-between py-3">
           <div>
             <h1 className="font-heading text-2xl uppercase leading-tight">CMS Dashboard</h1>
-            <p className="text-muted-foreground text-xs">Trichy Insight — Content Management</p>
+            <p className="text-muted-foreground text-xs">{branding.name} · Content Management</p>
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -725,18 +731,18 @@ const Admin = () => {
               <Pencil className="h-4 w-4" />
               {editingId ? "Edit Article" : "New Article"}
             </TabsTrigger>
-            <TabsTrigger value="ai-workshop" className="gap-1.5">
+            {!customer && <TabsTrigger value="ai-workshop" className="gap-1.5">
               <Sparkles className="h-4 w-4" /> AI Workshop
-            </TabsTrigger>
-            <TabsTrigger value="channels" className="gap-1.5">
+            </TabsTrigger>}
+            {!customer && <TabsTrigger value="channels" className="gap-1.5">
               <Globe className="h-4 w-4" /> Channels
-            </TabsTrigger>
-            <TabsTrigger value="aggregator" className="gap-1.5">
+            </TabsTrigger>}
+            {!customer && <TabsTrigger value="aggregator" className="gap-1.5">
               <Rss className="h-4 w-4" /> Aggregator
-            </TabsTrigger>
-            <TabsTrigger value="zapier" className="gap-1.5">
+            </TabsTrigger>}
+            {!customer && <TabsTrigger value="zapier" className="gap-1.5">
               <Zap className="h-4 w-4" /> Zapier
-            </TabsTrigger>
+            </TabsTrigger>}
             <TabsTrigger value="ads" className="gap-1.5">
               <Megaphone className="h-4 w-4" /> Ads
             </TabsTrigger>
@@ -1033,7 +1039,7 @@ const Admin = () => {
                           id="title"
                           required
                           value={form.title}
-                          onChange={(e) => setForm((p) => ({ ...p, title: e.target.value, slug: buildSlug(e.target.value) }))}
+                          onChange={(e) => setForm((p) => ({ ...p, title: e.target.value, slug: customer && editingId ? p.slug : buildSlug(e.target.value) }))}
                           placeholder="செய்தி தலைப்பு"
                         />
                       </div>
@@ -1174,7 +1180,7 @@ const Admin = () => {
                         />
                       </div>
 
-                      {!form.is_published && (
+                      {!customer && !form.is_published && (
                         <div className="space-y-2">
                           <Label htmlFor="scheduled_at">Schedule for Later (Optional)</Label>
                           <Input
@@ -1224,7 +1230,7 @@ const Admin = () => {
           </TabsContent>
 
           {/* ─── AI WORKSHOP ─────────────────────────────── */}
-          <TabsContent value="ai-workshop" className="space-y-6">
+          {!customer && <TabsContent value="ai-workshop" className="space-y-6">
             <div>
               <h2 className="font-heading text-xl uppercase">AI Content Workshop</h2>
               <p className="text-muted-foreground text-sm mt-1">
@@ -1318,22 +1324,22 @@ const Admin = () => {
                 onPostCreated={() => fetchAdminState(user.id)}
               />
             </div>
-          </TabsContent>
+          </TabsContent>}
 
           {/* ─── CHANNELS ────────────────────────────────── */}
-          <TabsContent value="channels">
+          {!customer && <TabsContent value="channels">
             <AdminChannelConfig />
-          </TabsContent>
+          </TabsContent>}
 
           {/* ─── AGGREGATOR ──────────────────────────────── */}
-          <TabsContent value="aggregator">
+          {!customer && <TabsContent value="aggregator">
             <AdminNewsAggregator />
-          </TabsContent>
+          </TabsContent>}
 
           {/* ─── ZAPIER ──────────────────────────────────── */}
-          <TabsContent value="zapier">
+          {!customer && <TabsContent value="zapier">
             <AdminZapierPanel />
-          </TabsContent>
+          </TabsContent>}
 
           {/* ─── ADS ─────────────────────────────────────── */}
           <TabsContent value="ads" className="space-y-6">
@@ -1348,8 +1354,10 @@ const Admin = () => {
           <TabsContent value="settings" className="space-y-6">
             <div>
               <h2 className="font-heading text-xl uppercase">Settings</h2>
-              <p className="text-muted-foreground text-sm mt-1">Social auto-post webhook, YouTube Live, and publishing configuration.</p>
+              <p className="text-muted-foreground text-sm mt-1">{customer ? "Branding and YouTube Live." : "Social auto-post webhook, YouTube Live, and publishing configuration."}</p>
             </div>
+
+            {customer && <PortalBranding />}
 
             {/* ── YouTube Live ───────────────────────────────── */}
             <Card className="max-w-xl border-red-200 dark:border-red-900">
@@ -1395,7 +1403,7 @@ const Admin = () => {
                   )}
                 </div>
 
-                <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 text-xs text-muted-foreground">
+                {!customer && <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 text-xs text-muted-foreground">
                   <p className="font-medium text-foreground">Supabase SQL (one-time setup):</p>
                   <pre className="bg-background rounded p-2 text-[11px] overflow-x-auto border">{`create table if not exists site_settings (
   id integer primary key default 1,
@@ -1405,11 +1413,11 @@ const Admin = () => {
 insert into site_settings (id) values (1) on conflict (id) do nothing;`}</pre>
                   <p>இந்த SQL-ஐ Supabase SQL Editor-ல் ஒரே ஒரு முறை run செய்யவும்.
                      Table இல்லாமலும் URL locally cached ஆகும்.</p>
-                </div>
+                </div>}
               </CardContent>
             </Card>
 
-            <Card className="max-w-xl">
+            {!customer && <Card className="max-w-xl">
               <CardHeader>
                 <CardTitle className="font-heading text-lg uppercase">Social Auto Post Webhook</CardTitle>
                 <CardDescription>Publish ஆனதும் Zapier/Make webhook-க்கு அனுப்பப்படும்.</CardDescription>
@@ -1456,7 +1464,7 @@ insert into site_settings (id) values (1) on conflict (id) do nothing;`}</pre>
                   </Button>
                 </form>
               </CardContent>
-            </Card>
+            </Card>}
 
             <Card className="max-w-xl">
               <CardHeader>

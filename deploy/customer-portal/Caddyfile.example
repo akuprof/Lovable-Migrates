@@ -1,0 +1,7 @@
+news.customer-a.example {
+    reverse_proxy 127.0.0.1:8101
+}
+
+news.customer-b.example {
+    reverse_proxy 127.0.0.1:8102
+}

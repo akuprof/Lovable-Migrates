@@ -1,3 +1,5 @@
+import { usePortalBranding } from "@/lib/portal-branding";
+import { isCustomerPortal } from "@/lib/portal-runtime";
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -9,6 +11,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 
 const Auth = () => {
+  const customer = isCustomerPortal();
+  const { branding } = usePortalBranding();
   const { user } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -20,9 +24,9 @@ const Auth = () => {
 
   useEffect(() => {
     if (user) {
-      navigate("/", { replace: true });
+      navigate(customer ? "/admin" : "/", { replace: true });
     }
-  }, [user, navigate]);
+  }, [user, navigate, customer]);
 
   const handleAuth = async (e: FormEvent) => {
     e.preventDefault();
@@ -52,7 +56,7 @@ const Auth = () => {
         toast({ title: "உள்நுழைவு தோல்வி", description: error.message, variant: "destructive" });
       } else {
         toast({ title: "வரவேற்பு", description: "நீங்கள் வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்." });
-        navigate("/", { replace: true });
+        navigate(customer ? "/admin" : "/", { replace: true });
       }
     }
 
@@ -63,20 +67,21 @@ const Auth = () => {
     <main className="min-h-screen bg-background flex items-center justify-center px-4 py-10">
       <Card className="w-full max-w-md">
         <CardHeader>
+          {customer && <Link to="/" className="text-sm font-semibold">{branding.name}</Link>}
           <CardTitle className="font-heading text-2xl uppercase">{isSignup ? "கணக்கு உருவாக்கு" : "உள்நுழைவு"}</CardTitle>
           <CardDescription>
             {isSignup ? "Email மற்றும் password கொண்டு புதிய கணக்கு உருவாக்குங்கள்." : "உங்கள் கணக்கில் உள்நுழைய email மற்றும் password உள்ளிடுங்கள்."}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 gap-2 mb-6">
+          {!customer && <div className="grid grid-cols-2 gap-2 mb-6">
             <Button type="button" variant={!isSignup ? "default" : "secondary"} onClick={() => setIsSignup(false)}>
               உள்நுழைவு
             </Button>
             <Button type="button" variant={isSignup ? "default" : "secondary"} onClick={() => setIsSignup(true)}>
               பதிவு
             </Button>
-          </div>
+          </div>}
 
           <form onSubmit={handleAuth} className="space-y-4">
             <div className="space-y-2">

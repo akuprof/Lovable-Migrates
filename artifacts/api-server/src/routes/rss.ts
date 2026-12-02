@@ -17,17 +17,27 @@ const escapeXml = (str: string) =>
     .replace(/'/g, "&apos;");
 
 router.get("/rss.xml", async (_req, res) => {
-  const siteUrl = "https://trichyinsight.online";
+  const siteUrl = process.env.PORTAL_ORIGIN ?? "https://trichyinsight.online";
+  let name = "Trichy Insight — திருச்சி செய்திகள்";
+  let description = "திருச்சிராப்பள்ளி மாவட்டத்தின் முக்கிய செய்திகள் | Trichy latest news in Tamil";
+  if (process.env.PORTAL_ORIGIN) {
+    const { data, error } = await supabase.from("portal_branding").select("name, tagline").eq("id", 1).single();
+    if (error) return res.sendStatus(503);
+    name = data.name;
+    description = data.tagline || data.name;
+  }
 
-  const { data: posts } = await supabase
+  const { data: posts, error } = await supabase
     .from("news_posts")
     .select("id, title, slug, excerpt, category, cover_image_url, published_at, created_at")
     .eq("is_published", true)
     .order("published_at", { ascending: false })
     .limit(50);
 
+  if (error) return res.sendStatus(503);
+
   const items = (posts ?? []).map((p) => {
-    const url = `${siteUrl}/news/${p.slug}`;
+    const url = `${siteUrl}/news/${encodeURIComponent(p.slug)}`;
     const pubDate = new Date(p.published_at ?? p.created_at).toUTCString();
     const image = p.cover_image_url
       ? `<enclosure url="${escapeXml(p.cover_image_url)}" type="image/jpeg" length="0"/>`
@@ -47,9 +57,9 @@ router.get("/rss.xml", async (_req, res) => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
-    <title>Trichy Insight — திருச்சி செய்திகள்</title>
+    <title>${escapeXml(name)}</title>
     <link>${siteUrl}</link>
-    <description>திருச்சிராப்பள்ளி மாவட்டத்தின் முக்கிய செய்திகள் | Trichy latest news in Tamil</description>
+    <description>${escapeXml(description)}</description>
     <language>ta</language>
     <atom:link href="${siteUrl}/api/rss.xml" rel="self" type="application/rss+xml"/>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>

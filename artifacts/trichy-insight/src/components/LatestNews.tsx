@@ -1,3 +1,4 @@
+import { isCustomerPortal } from "@/lib/portal-runtime";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Clock, ChevronRight } from "lucide-react";
@@ -81,9 +82,9 @@ const LatestNews = () => {
         excerpt: post.excerpt || "",
         time: formatTimeAgoTa(post.published_at || post.created_at),
         views: "—",
-        imageUrl: post.cover_image_url || (!post.video_url && index === 0 ? strayDogs : undefined),
+        imageUrl: post.cover_image_url || (!isCustomerPortal() && !post.video_url && index === 0 ? strayDogs : undefined),
         videoUrl: post.video_url || undefined,
-        link: `/news/${post.slug}`,
+        link: `/news/${encodeURIComponent(post.slug)}`,
       })),
     [posts],
   );
