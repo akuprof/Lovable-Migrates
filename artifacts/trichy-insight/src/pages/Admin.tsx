@@ -1,8 +1,9 @@
 import { usePortalBranding } from "@/lib/portal-branding";
 import { isCustomerPortal } from "@/lib/portal-runtime";
+import { CustomerArticleEditor } from "@/components/admin/CustomerArticleEditor";
 import { PortalBranding } from "@/components/admin/PortalBranding";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import {
   BarChart3, Calendar, CheckCircle2, Clapperboard, Globe, Layers, LogOut, Megaphone,
   Pencil, Plus, Rss, Settings, Sparkles, Trash2, XCircle, Zap,
@@ -98,12 +99,13 @@ const Admin = () => {
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [posts, setPosts] = useState<NewsPost[]>([]);
   const [saving, setSaving] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [bulkGenerating, setBulkGenerating] = useState(false);
   const [analytics, setAnalytics] = useState({ totalPosts: 0, publishedPosts: 0, totalViews: 0 });
   const [form, setForm] = useState<NewsFormState>(emptyForm);
   const [structuredInput, setStructuredInput] = useState("");
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState(customer ? "editor" : "dashboard");
   const [reelArticle, setReelArticle] = useState<ReelArticle | null>(null);
 
   type ChannelResult = { success: boolean; error?: string } | null;
@@ -546,9 +548,9 @@ const Admin = () => {
     if (!result.skipped) toast({ title: "Google News ping தோல்வி", description: result.error || "", variant: "destructive" });
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent, publish = form.is_published) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || saving || mediaBusy) return;
 
     if (!customer && !form.cover_image_url.trim() && !form.video_url.trim()) {
       toast({ title: "Media தேவை", description: "Image அல்லது video அவசியம்.", variant: "destructive" });
@@ -565,8 +567,15 @@ const Admin = () => {
     const finalCategory = breakingMode && !form.category.trim() ? "அவசரம்" : form.category.trim();
     const finalContent = breakingMode ? form.excerpt.trim() : form.content.trim();
 
+    if (customer && (!form.title.trim() || !finalCategory || !finalContent)) {
+      toast({ title: "தலைப்பு, பிரிவு, செய்தி மூன்றையும் நிரப்பவும்", variant: "destructive" });
+      return;
+    }
+
+    const originalPublishDate = customer && form.is_published
+      ? posts.find((post) => post.id === editingId)?.published_at : null;
     const keywordArray = form.meta_keywords.split(",").map((k) => k.trim()).filter(Boolean);
-    const isScheduled = !customer && !form.is_published && form.scheduled_at.trim() !== "";
+    const isScheduled = !customer && !publish && form.scheduled_at.trim() !== "";
 
     setSaving(true);
 
@@ -581,8 +590,8 @@ const Admin = () => {
       meta_title: form.meta_title.trim() || null,
       meta_description: form.meta_description.trim() || null,
       meta_keywords: keywordArray,
-      is_published: form.is_published,
-      published_at: form.is_published ? new Date().toISOString() : isScheduled ? form.scheduled_at : null,
+      is_published: publish,
+      published_at: publish ? originalPublishDate ?? new Date().toISOString() : isScheduled ? form.scheduled_at : null,
     };
 
     const query = editingId
@@ -592,12 +601,17 @@ const Admin = () => {
     const { data: savedPost, error } = await query;
 
     if (error) {
-      toast({ title: "சேமிக்க முடியவில்லை", description: error.message, variant: "destructive" });
+      const description = customer && error.code === "23505"
+        ? "இதே செய்தி இணைப்பு ஏற்கெனவே இருக்கு. ‘சுருக்கம், செய்தி இணைப்பு’ பகுதியில் பெயரை மாற்றுங்க."
+        : error.message;
+      toast({ title: "சேமிக்க முடியவில்லை", description, variant: "destructive" });
     } else {
       const statusMsg = isScheduled
         ? `Scheduled for ${new Date(form.scheduled_at).toLocaleString("ta-IN")}`
         : editingId ? "செய்தி புதுப்பிக்கப்பட்டது" : "செய்தி உருவாக்கப்பட்டது";
-      toast({ title: statusMsg });
+      const customerStatus = !publish ? "வரைவு சேமிக்கப்பட்டது"
+        : form.is_published ? "மாற்றங்கள் சேமிக்கப்பட்டன" : "செய்தி வெளியிடப்பட்டது";
+      toast({ title: customer ? customerStatus : statusMsg });
 
       if (!customer && savedPost?.is_published) {
         const [socialResult, googleNewsResult] = await Promise.all([
@@ -702,17 +716,19 @@ const Admin = () => {
   return (
     <main className="min-h-screen bg-background">
       <div className="border-b bg-card sticky top-0 z-10">
-        <div className="container flex items-center justify-between py-3">
+        <div className="container flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
-            <h1 className="font-heading text-2xl uppercase leading-tight">CMS Dashboard</h1>
-            <p className="text-muted-foreground text-xs">{branding.name} · Content Management</p>
+            <h1 className="font-heading text-2xl uppercase leading-tight">{customer ? branding.name : "CMS Dashboard"}</h1>
+            {!customer && <p className="text-muted-foreground text-xs">{branding.name} · Content Management</p>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {customer && <Button asChild size="sm" variant="outline"><Link to="/">தளத்தைப் பார்</Link></Button>}
             <Button
               size="sm"
+              disabled={saving || mediaBusy}
               onClick={() => { resetForm(); setActiveTab("editor"); }}
             >
-              <Plus className="h-4 w-4" /> New Article
+              <Plus className="h-4 w-4" /> {customer ? "புதிய செய்தி" : "New Article"}
             </Button>
             <Button size="sm" variant="outline" onClick={() => void signOut()}>
               <LogOut className="h-4 w-4" /> வெளியேறு
@@ -722,14 +738,14 @@ const Admin = () => {
       </div>
 
       <div className="container py-6">
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <Tabs value={activeTab} onValueChange={(tab) => { if (!mediaBusy && !saving) setActiveTab(tab); }}>
           <TabsList className="mb-6 w-full justify-start gap-1 h-auto flex-wrap">
             <TabsTrigger value="dashboard" className="gap-1.5">
-              <BarChart3 className="h-4 w-4" /> Dashboard
+              <BarChart3 className="h-4 w-4" /> {customer ? "செய்திகள்" : "Dashboard"}
             </TabsTrigger>
             <TabsTrigger value="editor" className="gap-1.5">
               <Pencil className="h-4 w-4" />
-              {editingId ? "Edit Article" : "New Article"}
+              {customer ? (editingId ? "திருத்து" : "எழுது") : (editingId ? "Edit Article" : "New Article")}
             </TabsTrigger>
             {!customer && <TabsTrigger value="ai-workshop" className="gap-1.5">
               <Sparkles className="h-4 w-4" /> AI Workshop
@@ -744,10 +760,10 @@ const Admin = () => {
               <Zap className="h-4 w-4" /> Zapier
             </TabsTrigger>}
             <TabsTrigger value="ads" className="gap-1.5">
-              <Megaphone className="h-4 w-4" /> Ads
+              <Megaphone className="h-4 w-4" /> {customer ? "விளம்பரம்" : "Ads"}
             </TabsTrigger>
             <TabsTrigger value="settings" className="gap-1.5">
-              <Settings className="h-4 w-4" /> Settings
+              <Settings className="h-4 w-4" /> {customer ? "தள அமைப்புகள்" : "Settings"}
             </TabsTrigger>
           </TabsList>
 
@@ -781,7 +797,7 @@ const Admin = () => {
             </div>
 
             {/* ── Today's Output ─────────────────────────────── */}
-            <div>
+            {!customer && <div>
               <h3 className="font-heading text-base uppercase tracking-wide text-muted-foreground mb-3">Today's Output</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {(() => {
@@ -839,21 +855,21 @@ const Admin = () => {
                   );
                 })()}
               </div>
-            </div>
+            </div>}
 
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <CardTitle className="font-heading text-lg uppercase">All Articles</CardTitle>
-                    <CardDescription>Top Category: {topCategory}</CardDescription>
+                    <CardTitle className="font-heading text-lg uppercase">{customer ? "எல்லா செய்திகளும்" : "All Articles"}</CardTitle>
+                    {!customer && <CardDescription>Top Category: {topCategory}</CardDescription>}
                   </div>
-                  <div className="flex gap-2">
+                  {!customer && <div className="flex gap-2">
                     <Button size="sm" variant="outline" onClick={handleBulkGenerateImages} disabled={bulkGenerating}>
                       <Zap className="h-4 w-4" />
                       {bulkGenerating ? "Generating..." : "Bulk AI Images"}
                     </Button>
-                  </div>
+                  </div>}
                 </div>
               </CardHeader>
               <CardContent>
@@ -875,14 +891,14 @@ const Admin = () => {
                             <div className="flex flex-wrap items-center gap-2 mt-1">
                               <Badge variant="outline" className="text-xs">{post.category}</Badge>
                               {post.is_published ? (
-                                <Badge className="text-xs bg-green-100 text-green-700">Published</Badge>
+                                <Badge className="text-xs bg-green-100 text-green-700">{customer ? "வெளியிடப்பட்டது" : "Published"}</Badge>
                               ) : isScheduled ? (
                                 <Badge className="text-xs bg-yellow-100 text-yellow-700">
                                   <Calendar className="h-3 w-3 mr-1" />
                                   Scheduled
                                 </Badge>
                               ) : (
-                                <Badge variant="secondary" className="text-xs">Draft</Badge>
+                                <Badge variant="secondary" className="text-xs">{customer ? "வரைவு" : "Draft"}</Badge>
                               )}
                               <span className="text-xs text-muted-foreground">
                                 {new Date(post.created_at).toLocaleDateString("ta-IN")}
@@ -922,8 +938,8 @@ const Admin = () => {
                             })()}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <ArticleMediaUpdater postId={post.id} userId={user.id} onUpdated={() => fetchAdminState(user.id)} />
-                            <Button
+                            {!customer && <ArticleMediaUpdater postId={post.id} userId={user.id} onUpdated={() => fetchAdminState(user.id)} />}
+                            {!customer && <Button
                               size="icon"
                               variant="ghost"
                               className="h-8 w-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50"
@@ -938,19 +954,21 @@ const Admin = () => {
                               })}
                             >
                               <Clapperboard className="h-3.5 w-3.5" />
-                            </Button>
+                            </Button>}
                             <Switch
+                              aria-label={post.is_published ? "வரைவுக்கு மாற்று" : "செய்தியை வெளியிடு"}
                               checked={post.is_published}
                               onCheckedChange={() => void handleTogglePublish(post)}
                               title={post.is_published ? "Unpublish" : "Publish"}
                             />
-                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleEdit(post)}>
+                            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="செய்தியைத் திருத்து" onClick={() => handleEdit(post)}>
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
                             <Button
                               size="icon"
                               variant="ghost"
                               className="h-8 w-8 text-destructive hover:text-destructive"
+                              aria-label="செய்தியை நீக்கு"
                               onClick={() => { if (confirm("இந்த செய்தியை நீக்கவா?")) void handleDelete(post.id); }}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -967,7 +985,20 @@ const Admin = () => {
 
           {/* ─── EDITOR ──────────────────────────────────── */}
           <TabsContent value="editor">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {customer ? (
+              <CustomerArticleEditor
+                key={editingId ?? "new"}
+                form={form}
+                editing={Boolean(editingId)}
+                saving={saving}
+                mediaBusy={mediaBusy}
+                userId={user.id}
+                onChange={(fields) => setForm((current) => ({ ...current, ...fields }))}
+                onMediaBusy={setMediaBusy}
+                onSubmit={(event, publish) => void handleSubmit(event, publish)}
+                onCancel={() => { resetForm(); setActiveTab("dashboard"); }}
+              />
+            ) : <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2">
                 <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
 
@@ -1226,7 +1257,7 @@ const Admin = () => {
               <div className="space-y-4">
                 <AdminSEOPanel form={form} />
               </div>
-            </div>
+            </div>}
           </TabsContent>
 
           {/* ─── AI WORKSHOP ─────────────────────────────── */}

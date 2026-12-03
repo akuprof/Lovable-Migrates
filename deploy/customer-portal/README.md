@@ -13,30 +13,27 @@ The same application image runs each portal. Each customer gets their own Supaba
    on conflict (user_id, role) do nothing;
    ```
 
-3. Build the image at the repository root. Reuse it for subsequent customers.
+3. Build the image once per release from the repository root:
 
    ```sh
    docker build -f deploy/customer-portal/Dockerfile -t news-portal:local .
    ```
 
-4. Create an environment file outside the repo for this customer. Use a distinct local port and Compose project name for each portal.
-
-   ```dotenv
-   PORTAL_ORIGIN=https://news.customer-a.example
-   VITE_SUPABASE_URL=https://PROJECT_REF.supabase.co
-   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
-   PORTAL_LOCAL_PORT=8101
-   PORTAL_IMAGE=news-portal:local
-   ```
-
-   Start the container from the repository root:
+4. Generate the customer environment and Caddy files together. Run this on the Caddy host with Node.js 24. Pick an unused local port.
 
    ```sh
-   docker compose --env-file /etc/news-portals/customer-a.env \
-     -f deploy/customer-portal/compose.yaml -p news-customer-a up -d
+   node deploy/customer-portal/configure.mjs \
+     --dir /etc/news-portals/customers \
+     --domain news.customer-a.example \
+     --port 8101 \
+     --supabase-url https://PROJECT_REF.supabase.co \
+     --publishable-key sb_publishable_REPLACE_ME
    ```
 
-5. Point the customer's domain to the Caddy host and add an exact hostname block using [Caddyfile.example](Caddyfile.example) as a template. With ports 80 and 443 reachable, validate and reload Caddy. The customer signs in at `https://news.customer-a.example/admin` and sets their portal name, tagline, logo URL and colour under **Settings**.
+   Run the Docker Compose command it prints. Add `import /etc/news-portals/customers/*/Caddyfile` to the main Caddyfile once to load the generated site blocks. For an existing portal with a hand-written site block, use one block per hostname.
+
+5. Point the customer's domain to the Caddy host, make ports 80 and 443 reachable, then validate and reload Caddy. Give the customer their `/admin` link. Login opens the article form. They can edit branding under **தள அமைப்புகள்**.
+
 6. Create a draft, check that it is absent from the public site and RSS, then publish it and verify the listing and article page. Repeat on a second portal with the same slug and different content to verify isolation. Check that a regular authenticated account cannot edit posts, branding or roles.
 
 Customer sites support draft/edit/publish/unpublish, media upload, image ads, YouTube Live and RSS. Provisioning is operator-managed. Subscription billing, self-serve domain connection, scheduled publishing and external publishing integrations are outside this release.

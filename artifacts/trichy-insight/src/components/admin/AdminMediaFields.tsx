@@ -11,16 +11,17 @@ interface AdminMediaFieldsProps {
   userId: string;
   imageUrl: string;
   videoUrl: string;
-  aiContext: {
+  aiContext?: {
     title: string;
     category: string;
     excerpt: string;
   };
+  onUploadBusyChange?: (busy: boolean) => void;
   onImageUrlChange: (value: string) => void;
   onVideoUrlChange: (value: string) => void;
 }
 
-const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onImageUrlChange, onVideoUrlChange }: AdminMediaFieldsProps) => {
+const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onUploadBusyChange, onImageUrlChange, onVideoUrlChange }: AdminMediaFieldsProps) => {
   const { toast } = useToast();
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
@@ -37,6 +38,7 @@ const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onImageUrlCha
 
     try {
       setUploadingImage(true);
+      onUploadBusyChange?.(true);
       const publicUrl = await uploadToNewsMedia(userId, file);
       onImageUrlChange(publicUrl);
       toast({ title: "படம் upload ஆனது" });
@@ -48,6 +50,7 @@ const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onImageUrlCha
       });
     } finally {
       setUploadingImage(false);
+      onUploadBusyChange?.(false);
       event.target.value = "";
     }
   };
@@ -63,6 +66,7 @@ const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onImageUrlCha
 
     try {
       setUploadingVideo(true);
+      onUploadBusyChange?.(true);
       const publicUrl = await uploadToNewsMedia(userId, file);
       onVideoUrlChange(publicUrl);
       toast({ title: "வீடியோ upload ஆனது" });
@@ -74,11 +78,13 @@ const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onImageUrlCha
       });
     } finally {
       setUploadingVideo(false);
+      onUploadBusyChange?.(false);
       event.target.value = "";
     }
   };
 
   const handleGenerateAiImage = async () => {
+    if (!aiContext) return;
     if (!aiContext.title.trim()) {
       toast({ title: "தலைப்பு தேவை", description: "AI thumbnail generate செய்ய title நிரப்பவும்.", variant: "destructive" });
       return;
@@ -117,27 +123,27 @@ const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onImageUrlCha
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="cover">Cover Image URL</Label>
+        <Label htmlFor="cover">{aiContext ? "Cover Image URL" : "படத்தின் URL"}</Label>
         <Input id="cover" value={imageUrl} onChange={(e) => onImageUrlChange(e.target.value)} />
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="image-upload">Image Upload</Label>
+        <Label htmlFor="image-upload">{aiContext ? "Image Upload" : "படம் தேர்ந்தெடு"}</Label>
         <div className="flex flex-wrap items-center gap-2">
-          <Input id="image-upload" type="file" accept="image/*" onChange={handleImageUpload} disabled={uploadingImage || generatingImage} className="max-w-sm" />
-          <Button type="button" variant="secondary" disabled={uploadingImage || generatingImage}>
+          <Input id="image-upload" type="file" accept="image/*" onChange={handleImageUpload} disabled={uploadingImage || uploadingVideo || generatingImage} className="max-w-sm" />
+          {aiContext && <Button type="button" variant="secondary" disabled={uploadingImage || generatingImage}>
             {uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             {uploadingImage ? "Uploading..." : "Upload Image"}
-          </Button>
-          <Button type="button" variant="outline" onClick={handleGenerateAiImage} disabled={generatingImage || uploadingImage}>
+          </Button>}
+          {aiContext && <Button type="button" variant="outline" onClick={handleGenerateAiImage} disabled={generatingImage || uploadingImage}>
             {generatingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             {generatingImage ? "Generating..." : "AI Generate Thumbnail"}
-          </Button>
+          </Button>}
         </div>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="video-url">Video URL</Label>
+        <Label htmlFor="video-url">{aiContext ? "Video URL" : "வீடியோ URL"}</Label>
         <Input
           id="video-url"
           placeholder="https://.../clip.mp4 அல்லது embed URL"
@@ -147,17 +153,18 @@ const AdminMediaFields = ({ userId, imageUrl, videoUrl, aiContext, onImageUrlCha
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="video-upload">Video Upload</Label>
+        <Label htmlFor="video-upload">{aiContext ? "Video Upload" : "வீடியோ தேர்ந்தெடு"}</Label>
         <div className="flex flex-wrap items-center gap-2">
-          <Input id="video-upload" type="file" accept="video/*" onChange={handleVideoUpload} disabled={uploadingVideo} className="max-w-sm" />
-          <Button type="button" variant="secondary" disabled={uploadingVideo}>
+          <Input id="video-upload" type="file" accept="video/*" onChange={handleVideoUpload} disabled={uploadingImage || uploadingVideo} className="max-w-sm" />
+          {aiContext && <Button type="button" variant="secondary" disabled={uploadingVideo}>
             {uploadingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Video className="h-4 w-4" />}
             {uploadingVideo ? "Uploading..." : "Upload Video"}
-          </Button>
+          </Button>}
         </div>
       </div>
 
-      <p className="text-xs text-muted-foreground">ஒவ்வொரு செய்திக்கும் image அல்லது video அவசியம். Placeholder media இருந்தால் upload அல்லது AI thumbnail கொண்டு replace செய்யலாம்.</p>
+      {aiContext && <p className="text-xs text-muted-foreground">ஒவ்வொரு செய்திக்கும் image அல்லது video அவசியம். Placeholder media இருந்தால் upload அல்லது AI thumbnail கொண்டு replace செய்யலாம்.</p>}
+      {!aiContext && (uploadingImage || uploadingVideo) && <p role="status" className="text-sm text-muted-foreground">Upload ஆகிறது…</p>}
     </div>
   );
 };

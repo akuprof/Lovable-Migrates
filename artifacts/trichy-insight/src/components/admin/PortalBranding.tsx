@@ -17,15 +17,15 @@ export function PortalBranding() {
     const logo_url = String(form.get("logo_url")).trim();
     const theme = String(form.get("theme"));
     if (!name || (logo_url && !logo_url.startsWith("https://"))) {
-      toast({ title: "Enter a portal name and an HTTPS logo URL", variant: "destructive" });
+      toast({ title: "தளத்தின் பெயரும் HTTPS logo இணைப்பும் கொடுங்க", variant: "destructive" });
       return;
     }
     setSaving(true);
     try {
       await save({ name, tagline, logo_url, theme });
-      toast({ title: "Branding saved" });
+      toast({ title: "தள விவரங்கள் சேமிக்கப்பட்டது" });
     } catch {
-      toast({ title: "Could not save branding", variant: "destructive" });
+      toast({ title: "தள விவரங்களைச் சேமிக்க முடியவில்லை", variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -33,21 +33,21 @@ export function PortalBranding() {
 
   return (
     <form onSubmit={submit} key={JSON.stringify(branding)} className="max-w-xl space-y-4 rounded border p-5">
-      <h2 className="font-heading text-lg font-semibold">Portal branding</h2>
+      <h2 className="font-heading text-lg font-semibold">தளத்தின் பெயர், லோகோ, நிறம்</h2>
       <label className="block space-y-1">
-        <span>Portal name</span>
+        <span>தளத்தின் பெயர்</span>
         <Input name="name" defaultValue={branding.name} maxLength={100} required />
       </label>
       <label className="block space-y-1">
-        <span>Tagline</span>
+        <span>துணை வாசகம்</span>
         <Input name="tagline" defaultValue={branding.tagline} maxLength={180} />
       </label>
       <label className="block space-y-1">
-        <span>Logo URL</span>
+        <span>லோகோ இணைப்பு</span>
         <Input name="logo_url" type="url" defaultValue={branding.logo_url} placeholder="https://" maxLength={2048} />
       </label>
       <label className="block space-y-1">
-        <span>Theme colour</span>
+        <span>தளத்தின் நிறம்</span>
         <select name="theme" defaultValue={branding.theme} className="block rounded border bg-background p-2">
           <option value="red">Red</option>
           <option value="blue">Blue</option>
@@ -55,7 +55,7 @@ export function PortalBranding() {
           <option value="purple">Purple</option>
         </select>
       </label>
-      <Button disabled={saving}>{saving ? "Saving…" : "Save branding"}</Button>
+      <Button disabled={saving}>{saving ? "சேமிக்கப்படுகிறது…" : "சேமி"}</Button>
     </form>
   );
 }
